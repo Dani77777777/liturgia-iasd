@@ -22,10 +22,10 @@ export default function DashboardPage() {
             <CardContent>
               <div className="text-2xl font-bold mb-2">Escalas</div>
               <p className="text-xs text-muted-foreground mb-4">
-                Gerencie os cultos futuros e passados.
+                Gerencie os cultos futuros.
               </p>
               <Button asChild size="sm" className="w-full">
-                <Link href="/liturgia/agenda">
+                <Link href="/liturgia/agenda?view=escalas">
                   Acessar Agenda <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>
@@ -61,7 +61,7 @@ export default function DashboardPage() {
                 Controle a projeção do culto atual.
               </p>
               <Button asChild variant="secondary" size="sm" className="w-full">
-                <Link href="/liturgia/agenda">
+                <Link href="/liturgia/agenda?view=hoje">
                   Ir para Culto Atual <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>
