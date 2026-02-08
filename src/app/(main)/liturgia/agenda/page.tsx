@@ -24,7 +24,9 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 
-export default function AgendaPage() {
+import { Suspense } from 'react';
+
+function AgendaContent() {
   const [eventos, setEventos] = useState<Evento[]>([]);
   const [loading, setLoading] = useState(true);
   const { selectedChurchId } = useChurch();
@@ -198,6 +200,14 @@ export default function AgendaPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AgendaPage() {
+  return (
+    <Suspense fallback={<div className="container mx-auto py-10 px-4 text-center">Carregando...</div>}>
+      <AgendaContent />
+    </Suspense>
   );
 }
 
