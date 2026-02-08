@@ -19,6 +19,7 @@ export default function MainLayout({
                     <nav className="hidden md:flex items-center gap-4 text-sm font-medium">
                         <Link href="/liturgia/agenda" className="hover:text-primary">Agenda</Link>
                         <Link href="/liturgia/modelos" className="hover:text-primary">Modelos</Link>
+                        <Link href="/configuracoes/funcoes" className="hover:text-primary">Configurações</Link>
                     </nav>
                 </div>
                 <div>

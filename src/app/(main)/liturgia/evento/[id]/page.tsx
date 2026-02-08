@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
-import { Evento, EscalaItem, Membro } from '@/types/database';
+import { Evento, EscalaItem, Membro, EventoCargo } from '@/types/database';
 import { PlayCircle, StopCircle, ExternalLink, RefreshCw, Loader2, Music, User, FileText, Edit3, ArrowLeft, Share2, Copy, Check, ChevronUp, ChevronDown } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -12,8 +12,11 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import QRCode from "react-qr-code";
 
 export default function EventoViewPage() {
@@ -23,18 +26,27 @@ export default function EventoViewPage() {
   const [loading, setLoading] = useState(true);
   const [evento, setEvento] = useState<Evento | null>(null);
   const [escala, setEscala] = useState<EscalaItem[]>([]);
+  const [cargos, setCargos] = useState<EventoCargo[]>([]);
   const [membros, setMembros] = useState<Membro[]>([]);
   
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/share/${id}` : '';
+  // --- Schedule Item Assignment State ---
+  const [assignDialogOpen, setAssignDialogOpen] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<EscalaItem | null>(null);
+  const [assignType, setAssignType] = useState<'member' | 'external'>('member');
+  const [selectedMemberId, setSelectedMemberId] = useState<string>('');
+  const [externalName, setExternalName] = useState('');
+  const [substituteReason, setSubstituteReason] = useState('');
+  const [assignLoading, setAssignLoading] = useState(false);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(shareUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+  // --- Staff Role Assignment State ---
+  const [cargoDialogOpen, setCargoDialogOpen] = useState(false);
+  const [selectedCargo, setSelectedCargo] = useState<EventoCargo | null>(null);
+  const [cargoAssignType, setCargoAssignType] = useState<'member' | 'external'>('member');
+
+  const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/share/${id}` : '';
 
   useEffect(() => {
     if (id) fetchData();
@@ -51,7 +63,7 @@ export default function EventoViewPage() {
             }
         }, 300);
     }
-  }, [escala]); // Re-run when scale updates (e.g. status changes)
+  }, [escala]);
 
   const fetchData = async () => {
     try {
@@ -63,6 +75,7 @@ export default function EventoViewPage() {
       if (eventError) throw eventError;
       setEvento(eventData);
 
+      // Fetch Schedule Items
       const { data: itemsData, error: itemsError } = await supabase
         .from('dbEscalas')
         .select(`*, membro:pessoa_id(id, nome)`)
@@ -71,8 +84,21 @@ export default function EventoViewPage() {
       if (itemsError) throw itemsError;
       setEscala(itemsData || []);
 
-      const { data: membrosData } = await supabase.from('dbMembros').select('id, nome');
-      setMembros(membrosData || []);
+      // Fetch Staff/Roles
+      const { data: cargosData, error: cargosError } = await supabase
+        .from('dbEventoCargos')
+        .select(`*, funcao:funcao_id(*), membro:pessoa_id(id, nome), substituto:substituto_id(id, nome)`)
+        .eq('evento_id', id);
+        
+      if (cargosError) console.error(cargosError);
+      setCargos(cargosData || []);
+
+      const { data: membrosData } = await supabase.from('dbMembros').select('id, nome').order('nome');
+      if (membrosData) {
+        setMembros(membrosData.sort((a, b) => a.nome.localeCompare(b.nome)));
+      } else {
+        setMembros([]);
+      }
 
     } catch (error) {
       console.error('Error fetching data:', error);
@@ -80,6 +106,141 @@ export default function EventoViewPage() {
       setLoading(false);
     }
   };
+
+  // --- Handlers: Schedule Item Assignment ---
+
+  const handleOpenAssign = (item: EscalaItem) => {
+      setSelectedItem(item);
+      setAssignType('member');
+      setSelectedMemberId('');
+      setExternalName('');
+      setSubstituteReason('');
+      
+      if (!item.pessoa_id && item.pessoa_nome) {
+          setAssignType('external');
+          setExternalName(item.pessoa_nome);
+      }
+      
+      setAssignDialogOpen(true);
+  };
+
+  const handleSaveAssign = async () => {
+      if (!selectedItem) return;
+      setAssignLoading(true);
+
+      try {
+          const updates: any = {};
+
+          if (assignType === 'member') {
+              if (!selectedMemberId) {
+                  alert('Selecione um membro.');
+                  setAssignLoading(false);
+                  return;
+              }
+              updates.pessoa_id = parseInt(selectedMemberId);
+              updates.pessoa_nome = null;
+          } else {
+              if (!externalName.trim()) {
+                  alert('Digite o nome da pessoa.');
+                  setAssignLoading(false);
+                  return;
+              }
+              updates.pessoa_id = null;
+              updates.pessoa_nome = externalName;
+          }
+
+          const { error } = await supabase
+              .from('dbEscalas')
+              .update(updates)
+              .eq('id', selectedItem.id);
+
+          if (error) throw error;
+
+          await fetchData();
+          setAssignDialogOpen(false);
+
+      } catch (error) {
+          console.error('Error saving assignment:', error);
+          alert('Erro ao salvar.');
+      } finally {
+          setAssignLoading(false);
+      }
+  };
+
+  // --- Handlers: Staff Role Assignment ---
+
+  const handleOpenCargoAssign = (cargo: EventoCargo) => {
+      setSelectedCargo(cargo);
+      setCargoAssignType('member');
+      setSelectedMemberId('');
+      setExternalName('');
+      setSubstituteReason('');
+      
+      if (!cargo.pessoa_id && cargo.pessoa_nome) {
+          setCargoAssignType('external');
+          setExternalName(cargo.pessoa_nome);
+      }
+      
+      setCargoDialogOpen(true);
+  };
+
+  const handleSaveCargoAssign = async () => {
+      if (!selectedCargo) return;
+      setAssignLoading(true);
+
+      try {
+          const isSubstitution = !!selectedCargo.pessoa_id;
+          const updates: any = {};
+
+          if (isSubstitution) {
+              if (!selectedMemberId) {
+                  alert('Selecione o membro substituto.');
+                  setAssignLoading(false);
+                  return;
+              }
+              updates.substituto_id = parseInt(selectedMemberId);
+              updates.motivo_substitucao = substituteReason;
+              updates.confirmado = false; 
+          } else {
+              if (cargoAssignType === 'member') {
+                  if (!selectedMemberId) {
+                       alert('Selecione um membro.');
+                       setAssignLoading(false);
+                       return;
+                  }
+                  updates.pessoa_id = parseInt(selectedMemberId);
+                  updates.pessoa_nome = null;
+              } else {
+                  if (!externalName.trim()) {
+                      alert('Digite o nome da pessoa.');
+                      setAssignLoading(false);
+                      return;
+                  }
+                  updates.pessoa_id = null;
+                  updates.pessoa_nome = externalName;
+              }
+              updates.confirmado = true; 
+          }
+
+          const { error } = await supabase
+              .from('dbEventoCargos')
+              .update(updates)
+              .eq('id', selectedCargo.id);
+
+          if (error) throw error;
+
+          await fetchData();
+          setCargoDialogOpen(false);
+
+      } catch (error) {
+          console.error('Error saving cargo assignment:', error);
+          alert('Erro ao salvar cargo.');
+      } finally {
+          setAssignLoading(false);
+      }
+  };
+
+  // --- Handlers: Timeline Control ---
 
   const handleSetCurrent = async (itemId: number | null) => {
     // Optimistic UI Update first for speed
@@ -118,7 +279,7 @@ export default function EventoViewPage() {
     try {
         await supabase
             .from('dbEscalas')
-            .update({ status: null }) // Or 'pendente' if strict enum
+            .update({ status: null })
             .eq('evento_id', id);
             
         setEscala(prev => prev.map(item => ({ ...item, status: undefined })));
@@ -134,10 +295,8 @@ export default function EventoViewPage() {
       let nextIndex = -1;
 
       if (currentIndex === -1) {
-          // If nothing active, find first non-section item
           nextIndex = escala.findIndex(i => i.tipo !== 'seccao');
       } else {
-          // Find next non-section item after current
           for (let i = currentIndex + 1; i < escala.length; i++) {
               if (escala[i].tipo !== 'seccao') {
                   nextIndex = i;
@@ -156,7 +315,6 @@ export default function EventoViewPage() {
       if (currentIndex === -1) return;
 
       let prevIndex = -1;
-      // Find previous non-section item before current
       for (let i = currentIndex - 1; i >= 0; i--) {
           if (escala[i].tipo !== 'seccao') {
               prevIndex = i;
@@ -167,19 +325,24 @@ export default function EventoViewPage() {
       if (prevIndex !== -1) {
           handleSetCurrent(escala[prevIndex].id);
       } else {
-          // If no previous item, just stop current? Or do nothing?
-          // Let's just stop/deselect current if we are at the start
           handleSetCurrent(null);
       }
   };
 
+  const handleCopy = () => {
+    navigator.clipboard.writeText(shareUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
-  if (loading && escala.length === 0) return <div className="flex h-screen items-center justify-center"><Loader2 className="animate-spin h-8 w-8" /></div>;
-  if (!evento) return <div className="p-10 text-center">Evento não encontrado</div>;
+
+  if (loading && escala.length === 0 && !evento) return <div className="flex h-screen items-center justify-center"><Loader2 className="animate-spin h-8 w-8" /></div>;
+  if (!evento && !loading) return <div className="p-10 text-center">Evento não encontrado</div>;
 
   return (
     <div className="min-h-screen bg-background p-4 md:p-8 pb-32">
       
+      {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4 border-b pb-6">
         <div className="flex items-center gap-4">
              <Button variant="ghost" size="icon" asChild>
@@ -187,10 +350,10 @@ export default function EventoViewPage() {
             </Button>
             <div>
                 <h1 className="text-4xl font-bold tracking-tight">
-                    {evento.titulo || "Culto"}
+                    {evento?.titulo || "Culto"}
                 </h1>
                 <p className="text-muted-foreground text-xl mt-1">
-                    {format(new Date(evento.data), "EEEE, d 'de' MMMM", { locale: ptBR })}
+                    {evento?.data && format(new Date(evento.data), "EEEE, d 'de' MMMM", { locale: ptBR })}
                 </p>
             </div>
         </div>
@@ -220,6 +383,64 @@ export default function EventoViewPage() {
       </div>
 
       <div className="space-y-6 max-w-5xl mx-auto">
+        
+        {/* STAFF / EQUIPA SECTION */}
+        {cargos.length > 0 && (
+            <div className="mb-8">
+                <h2 className="text-2xl font-bold mb-4 flex items-center gap-2">
+                    <User className="h-6 w-6 text-primary" /> Equipa de Apoio / Staff
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {cargos.map(cargo => (
+                        <Card key={cargo.id} className="overflow-hidden border shadow-sm hover:shadow-md transition-shadow">
+                            <CardContent className="p-4 relative">
+                                <div className="flex justify-between items-start mb-2">
+                                     <Badge className="text-white" style={{ backgroundColor: cargo.funcao?.cor || 'gray' }}>
+                                        {cargo.funcao?.nome}
+                                    </Badge>
+                                    <Button variant="ghost" size="icon" className="h-6 w-6 -mr-2 -mt-2" onClick={() => handleOpenCargoAssign(cargo)}>
+                                        <Edit3 className="w-3 h-3" />
+                                    </Button>
+                                </div>
+                                
+                                <div className="text-lg font-medium truncate">
+
+                                     {cargo.substituto_id ? (
+                                         <div className="flex flex-col">
+                                             <span className="line-through text-muted-foreground text-sm">
+                                                 {cargo.membro?.nome || membros.find(m => m.id === cargo.pessoa_id)?.nome}
+                                             </span>
+                                             <span className="text-primary font-bold flex items-center gap-1">
+                                                 {cargo.substituto?.nome || membros.find(m => m.id === cargo.substituto_id)?.nome}
+                                             </span>
+                                         </div>
+                                     ) : (
+                                         cargo.pessoa_id 
+                                            ? (cargo.membro?.nome || membros.find(m => m.id === cargo.pessoa_id)?.nome) 
+                                            : cargo.pessoa_nome || <span className="text-muted-foreground italic text-sm font-normal">Não definido</span>
+                                     )}
+                                </div>
+
+                                {cargo.confirmado && (
+                                    <div className="absolute bottom-2 right-2 text-green-500">
+                                        <Check className="w-4 h-4" />
+                                    </div>
+                                )}
+
+                                {cargo.substituto_id && cargo.motivo_substitucao && (
+                                     <div className="mt-2 text-xs text-muted-foreground italic">
+                                         Obs: {cargo.motivo_substitucao}
+                                     </div>
+                                )}
+                            </CardContent>
+                        </Card>
+                    ))}
+                </div>
+                <div className="my-8 border-b border-border/50" />
+            </div>
+        )}
+
+        {/* TIMELINE SECTION */}
         {escala.map((item, index) => {
             if (item.tipo === 'seccao') {
                 return (
@@ -254,7 +475,7 @@ export default function EventoViewPage() {
                             )}>
                                 {index + 1}
                             </div>
-                             <div className="mt-2 text-muted-foreground opacity-50">
+                             <div className="mt-2 text-muted-foreground opacity-50 flex flex-col items-center gap-1">
                                 {item.tipo === 'musica' && <Music className="w-5 h-5" />}
                                 {item.tipo === 'responsabilidade' && <User className="w-5 h-5" />}
                                 {item.tipo === 'fixo' && <FileText className="w-5 h-5" />}
@@ -262,20 +483,30 @@ export default function EventoViewPage() {
                         </div>
 
                         <div className="flex-1">
-                            <h3 className="text-xl md:text-2xl font-semibold mb-2">{item.titulo}</h3>
-                            <div className="text-xl md:text-3xl text-foreground/90 font-light">
+                            <div className="flex items-center gap-2 mb-2">
+                                <h3 className="text-xl md:text-2xl font-semibold">{item.titulo}</h3>
+                                {/* Roles in items are minimal now, mainly special assignments like Soloist */}
+                            </div>
+                            
+                            <div className="text-xl md:text-3xl text-foreground/90 font-light flex flex-col gap-1">
                                 {item.tipo === 'musica' && (
                                     <span className={item.musica ? "text-blue-600 dark:text-blue-400 font-medium" : "text-muted-foreground italic text-lg"}>
                                         {item.musica || "(Música não definida)"}
                                     </span>
                                 )}
                                 {item.tipo === 'responsabilidade' && (
-                                    <span className={(item.pessoa_id || item.pessoa_nome) ? "text-green-600 dark:text-green-400 font-medium" : "text-muted-foreground italic text-lg"}>
-                                        {item.pessoa_id 
-                                            ? (item.membro?.nome || membros.find(m => m.id === item.pessoa_id)?.nome) 
-                                            : item.pessoa_nome || "(Pessoa não definida)"
-                                        }
-                                    </span>
+                                    <div className="flex flex-col items-start gap-1">
+                                        <div className="flex items-center gap-2 group cursor-pointer" onClick={() => handleOpenAssign(item)}>
+                                            <span className={(item.pessoa_id || item.pessoa_nome) ? "text-green-600 dark:text-green-400 font-medium hover:underline" : "text-muted-foreground italic text-lg hover:underline decoration-dashed"}>
+                                                {item.pessoa_id 
+                                                    ? (item.membro?.nome || membros.find(m => m.id === item.pessoa_id)?.nome) 
+                                                    : item.pessoa_nome || "(Clique para definir pessoa)"
+                                                }
+                                            </span>
+                                            {!item.pessoa_id && !item.pessoa_nome && <Edit3 className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />}
+                                        </div>
+
+                                    </div>
                                 )}
                                 {item.tipo === 'fixo' && item.observacoes && (
                                     <span className="text-muted-foreground italic text-lg">
@@ -291,6 +522,18 @@ export default function EventoViewPage() {
                         </div>
 
                         <div className="flex flex-col gap-2">
+                             {item.tipo === 'responsabilidade' && item.pessoa_id && (
+                                 <Button 
+                                    size="sm" 
+                                    variant="ghost" 
+                                    className="text-xs text-muted-foreground hover:bg-yellow-50 hover:text-yellow-600"
+                                    onClick={() => handleOpenAssign(item)}
+                                >
+                                    <RefreshCw className="w-3 h-3 mr-1" /> Substituir
+                                 </Button>
+                             )}
+
+
                              {item.status === 'atual' ? (
                                 <Button size="sm" variant="destructive" onClick={() => handleSetCurrent(null)}>
                                     <StopCircle className="w-4 h-4 mr-2" /> Parar
@@ -313,7 +556,7 @@ export default function EventoViewPage() {
         })}
       </div>
       
-      {/* Sticky Navigation Footer */}
+      {/* Footer Navigation */}
       <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur border-t shadow-lg flex justify-center items-center gap-4 z-50">
            <Button size="lg" variant="secondary" onClick={handlePrevious} className="w-40 shadow-sm border">
                <ChevronUp className="w-5 h-5 mr-2" /> Anterior
@@ -326,6 +569,7 @@ export default function EventoViewPage() {
            </Button>
       </div>
 
+      {/* Share Dialog */}
       <Dialog open={isShareOpen} onOpenChange={setIsShareOpen}>
         <DialogContent className="sm:max-w-md">
             <DialogHeader>
@@ -356,6 +600,152 @@ export default function EventoViewPage() {
                 </Button>
                 <Button type="button" variant="ghost" onClick={() => setIsShareOpen(false)}>
                     Fechar
+                </Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
+
+    {/* Assignment (Schedule Item) Dialog */}
+    <Dialog open={assignDialogOpen} onOpenChange={setAssignDialogOpen}>
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>
+                    {selectedItem?.titulo}
+                </DialogTitle>
+            </DialogHeader>
+            
+            <div className="grid gap-4 py-4">
+                <div className="flex items-center space-x-2 pb-4 border-b">
+                        <Button 
+                        variant={assignType === 'member' ? 'default' : 'outline'} 
+                        size="sm"
+                        onClick={() => setAssignType('member')}
+                        >
+                        Membro da Igreja
+                        </Button>
+                        <Button 
+                        variant={assignType === 'external' ? 'default' : 'outline'} 
+                        size="sm"
+                        onClick={() => setAssignType('external')}
+                        >
+                        Pessoa Externa / Outro
+                        </Button>
+                </div>
+                
+                {assignType === 'member' && (
+                    <div className="grid gap-2">
+                        <Label>Selecione o Membro</Label>
+                        <Select onValueChange={setSelectedMemberId} value={selectedMemberId}>
+                            <SelectTrigger>
+                                <SelectValue placeholder="Selecione..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {membros.map(m => (
+                                    <SelectItem key={m.id} value={m.id.toString()}>{m.nome}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                )}
+
+                {assignType === 'external' && (
+                    <div className="grid gap-2">
+                        <Label>Nome da Pessoa</Label>
+                        <Input 
+                            value={externalName} 
+                            onChange={(e) => setExternalName(e.target.value)} 
+                            placeholder="Digite o nome..." 
+                        />
+                    </div>
+                )}
+            </div>
+
+            <DialogFooter>
+                <Button variant="outline" onClick={() => setAssignDialogOpen(false)}>Cancelar</Button>
+                <Button onClick={handleSaveAssign} disabled={assignLoading}>
+                     {assignLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                     Salvar
+                </Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
+
+    {/* Staff Role Assignment Dialog */}
+    <Dialog open={cargoDialogOpen} onOpenChange={setCargoDialogOpen}>
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>
+                    {selectedCargo?.pessoa_id ? 'Substituir Cargos' : 'Definir Cargo'}
+                </DialogTitle>
+                <DialogDescription>
+                    {selectedCargo?.funcao?.nome}
+                </DialogDescription>
+            </DialogHeader>
+            
+            <div className="grid gap-4 py-4">
+                {!selectedCargo?.pessoa_id && selectedCargo?.funcao?.permite_externo && (
+                    <div className="flex items-center space-x-2 pb-4 border-b">
+                         <Button 
+                            variant={cargoAssignType === 'member' ? 'default' : 'outline'} 
+                            size="sm"
+                            onClick={() => setCargoAssignType('member')}
+                         >
+                            Membro da Igreja
+                         </Button>
+                         <Button 
+                            variant={cargoAssignType === 'external' ? 'default' : 'outline'} 
+                            size="sm"
+                            onClick={() => setCargoAssignType('external')}
+                         >
+                            Pessoa Externa / Outro
+                         </Button>
+                    </div>
+                )}
+
+                {(cargoAssignType === 'member' || !!selectedCargo?.pessoa_id) && (
+                    <div className="grid gap-2">
+                        <Label>Selecione o Membro {!!selectedCargo?.pessoa_id && '(Substituto)'}</Label>
+                        <Select onValueChange={setSelectedMemberId} value={selectedMemberId}>
+                            <SelectTrigger>
+                                <SelectValue placeholder="Selecione..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {membros.map(m => (
+                                    <SelectItem key={m.id} value={m.id.toString()}>{m.nome}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                )}
+
+                {cargoAssignType === 'external' && !selectedCargo?.pessoa_id && (
+                    <div className="grid gap-2">
+                        <Label>Nome da Pessoa</Label>
+                        <Input 
+                            value={externalName} 
+                            onChange={(e) => setExternalName(e.target.value)} 
+                            placeholder="Digite o nome..." 
+                        />
+                    </div>
+                )}
+
+                {!!selectedCargo?.pessoa_id && (
+                    <div className="grid gap-2">
+                        <Label>Motivo da Substituição</Label>
+                        <Textarea 
+                            value={substituteReason} 
+                            onChange={(e) => setSubstituteReason(e.target.value)} 
+                            placeholder="Ex: Doença, Viagem..." 
+                        />
+                    </div>
+                )}
+            </div>
+
+            <DialogFooter>
+                <Button variant="outline" onClick={() => setCargoDialogOpen(false)}>Cancelar</Button>
+                <Button onClick={handleSaveCargoAssign} disabled={assignLoading}>
+                     {assignLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                     Salvar
                 </Button>
             </DialogFooter>
         </DialogContent>

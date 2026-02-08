@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
-import { Evento, EscalaItem, Membro } from '@/types/database'; 
+import { Evento, EscalaItem, Membro, EventoCargo } from '@/types/database'; 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -25,6 +25,7 @@ export default function EditarEventoPage() {
   const [loading, setLoading] = useState(true);
   const [evento, setEvento] = useState<Evento | null>(null);
   const [escala, setEscala] = useState<EscalaItem[]>([]);
+  const [cargos, setCargos] = useState<EventoCargo[]>([]);
   const [membros, setMembros] = useState<Membro[]>([]);
   const [saving, setSaving] = useState(false);
 
@@ -49,12 +50,24 @@ export default function EditarEventoPage() {
         .order('ordem');
       if (itemsError) throw itemsError;
       setEscala(itemsData || []);
+      
+      const { data: cargosData, error: cargosError } = await supabase
+        .from('dbEventoCargos')
+        .select(`*, funcao:funcao_id(*), membro:pessoa_id(id, nome)`)
+        .eq('evento_id', id);
+        
+      if (cargosError) throw cargosError;
+      setCargos(cargosData || []);
 
       const { data: membrosData } = await supabase
         .from('dbMembros')
         .select('id, nome')
         .order('nome');
-      setMembros(membrosData || []);
+      if (membrosData) {
+        setMembros(membrosData.sort((a, b) => a.nome.localeCompare(b.nome)));
+      } else {
+        setMembros([]);
+      }
 
     } catch (error) {
       console.error('Error fetching data:', error);
@@ -102,6 +115,35 @@ export default function EditarEventoPage() {
     }
   };
 
+  const updateCargoLocal = (cargoId: number, field: keyof EventoCargo, value: any) => {
+      setCargos(prev => prev.map(c => c.id === cargoId ? { ...c, [field]: value } : c));
+      if (field === 'pessoa_id' && value !== null) {
+          setCargos(prev => prev.map(c => c.id === cargoId ? { ...c, pessoa_nome: null } : c));
+      }
+  };
+
+  const pushCargoToDatabase = async (cargoId: number, field: keyof EventoCargo, value: any) => {
+      setSaving(true);
+      try {
+          const payload: any = { [field]: value };
+          if (field === 'pessoa_id' && value !== null) payload['pessoa_nome'] = null;
+          
+          // Force direct assignment, clear substitute if present (optional, but cleaner)
+          if (field === 'pessoa_id') {
+               payload['substituto_id'] = null;
+               payload['motivo_substitucao'] = null;
+               payload['confirmado'] = true; // Assume confirmed if manually set
+          }
+
+          const { error } = await supabase.from('dbEventoCargos').update(payload).eq('id', cargoId);
+          if (error) throw error;
+      } catch (error) {
+          console.error('Error updating cargo:', error);
+      } finally {
+          setSaving(false);
+      }
+  };
+
   if (loading) return <div className="flex h-screen items-center justify-center"><Loader2 className="animate-spin h-8 w-8" /></div>;
   if (!evento) return <div className="p-10 text-center">Evento não encontrado</div>;
 
@@ -140,6 +182,69 @@ export default function EditarEventoPage() {
 
       {/* Editor List */}
       <div className="space-y-4 max-w-5xl mx-auto pb-20">
+        
+        {/* STAFF SECTION */}
+        {cargos.length > 0 && (
+             <div className="space-y-4 mb-8">
+                 <h2 className="text-xl font-bold flex items-center gap-2">
+                     Equipa de Apoio / Staff
+                 </h2>
+                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                     {cargos.map(cargo => (
+                         <Card key={cargo.id} className="hover:border-primary/50 transition-colors">
+                             <CardContent className="p-4 space-y-3">
+                                 <div className="flex items-center gap-2 mb-1">
+                                     <div className="w-3 h-3 rounded-full" style={{ backgroundColor: cargo.funcao?.cor || 'gray' }}></div>
+                                     <span className="font-semibold text-sm uppercase text-muted-foreground">{cargo.funcao?.nome}</span>
+                                 </div>
+                                 
+                                 <div className="space-y-1">
+                                     <Label className="text-xs">Pessoa Responsável</Label>
+                                     <Select 
+                                        value={cargo.pessoa_id?.toString() || (cargo.pessoa_nome ? 'external' : "null")} 
+                                        onValueChange={(val) => {
+                                            if (val === 'external') {
+                                                updateCargoLocal(cargo.id, 'pessoa_id', null);
+                                                pushCargoToDatabase(cargo.id, 'pessoa_id', null);
+                                            } else {
+                                                const num = Number(val);
+                                                const newVal = val === "null" ? null : (isNaN(num) ? val : num);
+                                                updateCargoLocal(cargo.id, 'pessoa_id', newVal);
+                                                pushCargoToDatabase(cargo.id, 'pessoa_id', newVal);
+                                            }
+                                        }}
+                                    >
+                                        <SelectTrigger className="h-9">
+                                            <SelectValue placeholder="Selecione..." />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="null">-- Ninguém --</SelectItem>
+                                            {membros.map(m => (
+                                                <SelectItem key={m.id} value={m.id.toString()}>{m.nome}</SelectItem>
+                                            ))}
+                                            <Separator className="my-2"/>
+                                            <SelectItem value="external">+ Outro / Convidado</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+
+                                    {(!cargo.pessoa_id && (cargo.pessoa_nome || !cargo.pessoa_id)) && (
+                                         <Input 
+                                            value={cargo.pessoa_nome || ''}
+                                            onChange={(e) => updateCargoLocal(cargo.id, 'pessoa_nome', e.target.value)}
+                                            onBlur={(e) => pushCargoToDatabase(cargo.id, 'pessoa_nome', e.target.value)}
+                                            placeholder="Nome externo..."
+                                            className="h-8 text-sm mt-2 bg-muted/30 border-dashed"
+                                         />
+                                    )}
+                                 </div>
+                             </CardContent>
+                         </Card>
+                     ))}
+                 </div>
+                 <Separator className="my-6" />
+             </div>
+        )}
+
         {escala.map((item, index) => {
              if (item.tipo === 'seccao') {
                 return (

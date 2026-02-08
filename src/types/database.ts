@@ -1,5 +1,15 @@
 export type TipoItem = 'musica' | 'responsabilidade' | 'fixo' | 'seccao';
 
+export interface Funcao {
+    id: number;
+    nome: string;
+    descricao?: string | null;
+    cor: string;
+    icon?: string | null;
+    permite_externo: boolean;
+    igreja_id?: number | null;
+}
+
 export interface LiturgiaModeloItem {
     id: string; // UUID generated on frontend for keying
     titulo: string;
@@ -7,6 +17,29 @@ export interface LiturgiaModeloItem {
     instrucoes?: string;
     musica_fixa?: string;
     fixo: boolean;
+    funcao_id?: number | null; // Link to specific function
+}
+
+export interface ModeloCargo {
+    id: number;
+    modelo_id: number;
+    funcao_id: number;
+    quantidade: number;
+    funcao?: Funcao;
+}
+
+export interface EventoCargo {
+    id: number;
+    evento_id: number;
+    funcao_id: number;
+    pessoa_id?: number | null;
+    pessoa_nome?: string | null;
+    substituto_id?: number | null;
+    motivo_substitucao?: string | null;
+    confirmado: boolean;
+    funcao?: Funcao;
+    membro?: Membro; // Joined
+    substituto?: Membro; // Joined
 }
 
 export interface LiturgiaModelo {
@@ -15,6 +48,7 @@ export interface LiturgiaModelo {
     nome: string;
     igreja_id: number | null;
     itens: LiturgiaModeloItem[];
+    cargos?: ModeloCargo[]; // Joined
 }
 
 export interface Igreja {

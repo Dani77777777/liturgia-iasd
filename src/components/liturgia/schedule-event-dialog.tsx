@@ -40,7 +40,8 @@ export function ScheduleEventDialog() {
     if (!selectedChurchId) return;
     const { data } = await supabase
       .from('dbLiturgiaModelos')
-      .select('*')
+
+      .select('*, cargos:dbModeloCargos(*)') // Fetch required roles
       .eq('igreja_id', selectedChurchId)
       .order('nome');
     setModelos(data || []);
@@ -93,6 +94,23 @@ export function ScheduleEventDialog() {
           .insert(escalaItems);
 
         if (escalaError) throw escalaError;
+      }
+
+      // 3. Copy Cargos to Evento (Staff)
+      // @ts-ignore
+      if (selectedModel.cargos && selectedModel.cargos.length > 0) {
+          // @ts-ignore
+          const eventoCargos = selectedModel.cargos.map(cargo => ({
+              evento_id: eventData.id,
+              funcao_id: cargo.funcao_id,
+              // pessoa_id, etc starts null
+          }));
+          
+          const { error: cargoError } = await supabase
+              .from('dbEventoCargos')
+              .insert(eventoCargos);
+
+          if (cargoError) console.error('Error creating event roles:', cargoError);
       }
 
       setOpen(false);

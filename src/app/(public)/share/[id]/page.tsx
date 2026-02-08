@@ -3,8 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
-import { Evento, EscalaItem, Membro } from '@/types/database';
-import { Loader2, Calendar, User, Music, Printer } from 'lucide-react';
+import { Evento, EscalaItem, Membro, EventoCargo } from '@/types/database';
+import { Loader2, Calendar, User, Music, Printer, Users } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
@@ -18,6 +18,7 @@ export default function SharePage() {
   const [loading, setLoading] = useState(true);
   const [evento, setEvento] = useState<Evento | null>(null);
   const [escala, setEscala] = useState<EscalaItem[]>([]);
+  const [cargos, setCargos] = useState<EventoCargo[]>([]);
   const [membros, setMembros] = useState<Membro[]>([]);
 
   const fetchData = async () => {
@@ -37,6 +38,13 @@ export default function SharePage() {
         .order('ordem');
       if (itemsError) throw itemsError;
       setEscala(itemsData || []);
+
+      const { data: cargosData } = await supabase
+        .from('dbEventoCargos')
+        .select(`*, funcao:funcao_id(*), membro:pessoa_id(id, nome), substituto:substituto_id(id, nome)`)
+        .eq('evento_id', id);
+        
+      setCargos(cargosData || []);
 
       const { data: membrosData } = await supabase.from('dbMembros').select('id, nome');
       setMembros(membrosData || []);
@@ -94,6 +102,32 @@ export default function SharePage() {
             {format(new Date(evento.data), "EEEE, d 'de' MMMM 'de' yyyy", { locale: ptBR })}
         </div>
       </div>
+
+      {cargos.length > 0 && (
+          <div className="mb-8 p-4 bg-zinc-50 rounded-lg border border-zinc-200">
+              <h2 className="text-lg font-bold uppercase text-zinc-900 mb-4 flex items-center gap-2">
+                  <Users className="w-5 h-5" /> Equipa de Apoio
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                  {cargos.map(cargo => (
+                      <div key={cargo.id} className="flex flex-col">
+                          <span className="text-xs font-bold uppercase text-zinc-500 tracking-wider">
+                              {cargo.funcao?.nome}
+                          </span>
+                          <span className="font-medium text-zinc-900">
+                              {/* Logic: Show Substitute > Original > External Name > Not Defined */}
+                              {cargo.substituto_id 
+                                  ? (cargo.substituto?.nome || membros.find(m => m.id === cargo.substituto_id)?.nome)
+                                  : (cargo.pessoa_id 
+                                      ? (cargo.membro?.nome || membros.find(m => m.id === cargo.pessoa_id)?.nome)
+                                      : cargo.pessoa_nome || "---")
+                              }
+                          </span>
+                      </div>
+                  ))}
+              </div>
+          </div>
+      )}
 
       <div className="space-y-1">
         {escala.map((item, index) => {

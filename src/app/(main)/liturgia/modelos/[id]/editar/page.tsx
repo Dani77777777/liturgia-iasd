@@ -18,7 +18,7 @@ export default function EditarModeloPage() {
         const fetchModelo = async () => {
             const { data, error } = await supabase
                 .from('dbLiturgiaModelos')
-                .select('*')
+                .select('*, cargos:dbModeloCargos(*)')
                 .eq('id', id)
                 .single();
             
