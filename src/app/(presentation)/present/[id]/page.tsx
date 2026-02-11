@@ -31,7 +31,7 @@ export default function PresentationPage() {
 
       const { data: itemsData, error: itemsError } = await supabase
         .from('dbEscalas')
-        .select(`*, membro:pessoa_id(id, nome)`)
+        .select(`*, membro:pessoa_id(id, nome), substituto:substituto_id(id, nome)`)
         .eq('evento_id', id)
         .order('ordem');
       if (itemsError) throw itemsError;
@@ -151,7 +151,9 @@ export default function PresentationPage() {
                              <div className="flex flex-col items-center gap-2">
                                 <User className="w-12 h-12 text-green-400" />
                                 <span className="text-4xl md:text-5xl font-light text-green-300">
-                                     {escala[activeIndex].membro?.nome || escala[activeIndex].pessoa_nome || "---"}
+                                     {escala[activeIndex].substituto_id 
+                                        ? escala[activeIndex].substituto?.nome 
+                                        : (escala[activeIndex].membro?.nome || escala[activeIndex].pessoa_nome || "---")}
                                 </span>
                             </div>
                         )}
@@ -179,7 +181,9 @@ export default function PresentationPage() {
                     )}
                      {escala[activeIndex + 1].tipo === 'responsabilidade' && (
                          <div className="text-green-300 text-lg">
-                             {escala[activeIndex + 1].membro?.nome || escala[activeIndex + 1].pessoa_nome}
+                             {escala[activeIndex + 1].substituto_id
+                                ? escala[activeIndex + 1].substituto?.nome
+                                : (escala[activeIndex + 1].membro?.nome || escala[activeIndex + 1].pessoa_nome)}
                          </div>
                     )}
                 </div>

@@ -40,6 +40,7 @@ export default function EventoViewPage() {
   const [externalName, setExternalName] = useState('');
   const [substituteReason, setSubstituteReason] = useState('');
   const [assignLoading, setAssignLoading] = useState(false);
+  const [isSubstitutionMode, setIsSubstitutionMode] = useState(false);
 
   // --- Staff Role Assignment State ---
   const [cargoDialogOpen, setCargoDialogOpen] = useState(false);
@@ -78,7 +79,7 @@ export default function EventoViewPage() {
       // Fetch Schedule Items
       const { data: itemsData, error: itemsError } = await supabase
         .from('dbEscalas')
-        .select(`*, membro:pessoa_id(id, nome)`)
+        .select(`*, membro:pessoa_id(id, nome), substituto:substituto_id(id, nome)`)
         .eq('evento_id', id)
         .order('ordem');
       if (itemsError) throw itemsError;
@@ -109,16 +110,29 @@ export default function EventoViewPage() {
 
   // --- Handlers: Schedule Item Assignment ---
 
-  const handleOpenAssign = (item: EscalaItem) => {
+  const handleOpenAssign = (item: EscalaItem, mode: 'assign' | 'substitute' = 'assign') => {
       setSelectedItem(item);
+      setIsSubstitutionMode(mode === 'substitute');
+      
       setAssignType('member');
       setSelectedMemberId('');
       setExternalName('');
       setSubstituteReason('');
       
-      if (!item.pessoa_id && item.pessoa_nome) {
-          setAssignType('external');
-          setExternalName(item.pessoa_nome);
+      if (mode === 'substitute') {
+          if (item.substituto_id) {
+              setAssignType('member');
+              setSelectedMemberId(item.substituto_id.toString());
+              if (item.motivo_substitucao) setSubstituteReason(item.motivo_substitucao);
+          }
+      } else {
+          if (item.pessoa_id) {
+              setAssignType('member');
+              setSelectedMemberId(item.pessoa_id.toString());
+          } else if (item.pessoa_nome) {
+               setAssignType('external');
+               setExternalName(item.pessoa_nome);
+          }
       }
       
       setAssignDialogOpen(true);
@@ -131,22 +145,37 @@ export default function EventoViewPage() {
       try {
           const updates: any = {};
 
-          if (assignType === 'member') {
+          if (isSubstitutionMode) {
               if (!selectedMemberId) {
-                  alert('Selecione um membro.');
-                  setAssignLoading(false);
-                  return;
+                   alert('Selecione o membro substituto.');
+                   setAssignLoading(false);
+                   return;
               }
-              updates.pessoa_id = parseInt(selectedMemberId);
-              updates.pessoa_nome = null;
+              updates.substituto_id = parseInt(selectedMemberId);
+              updates.motivo_substitucao = substituteReason;
+              // We do not change status or other fields for substitution
           } else {
-              if (!externalName.trim()) {
-                  alert('Digite o nome da pessoa.');
-                  setAssignLoading(false);
-                  return;
+              if (assignType === 'member') {
+                  if (!selectedMemberId) {
+                      alert('Selecione um membro.');
+                      setAssignLoading(false);
+                      return;
+                  }
+                  updates.pessoa_id = parseInt(selectedMemberId);
+                  updates.pessoa_nome = null;
+              } else {
+                  if (!externalName.trim()) {
+                      alert('Digite o nome da pessoa.');
+                      setAssignLoading(false);
+                      return;
+                  }
+                  updates.pessoa_id = null;
+                  updates.pessoa_nome = externalName;
               }
-              updates.pessoa_id = null;
-              updates.pessoa_nome = externalName;
+              // Clear substitution if we change the main assignment? 
+              // Usually yes, new assignment = no substitute yet.
+              updates.substituto_id = null;
+              updates.motivo_substitucao = null;
           }
 
           const { error } = await supabase
@@ -497,11 +526,22 @@ export default function EventoViewPage() {
                                 {item.tipo === 'responsabilidade' && (
                                     <div className="flex flex-col items-start gap-1">
                                         <div className="flex items-center gap-2 group cursor-pointer" onClick={() => handleOpenAssign(item)}>
-                                            <span className={(item.pessoa_id || item.pessoa_nome) ? "text-green-600 dark:text-green-400 font-medium hover:underline" : "text-muted-foreground italic text-lg hover:underline decoration-dashed"}>
-                                                {item.pessoa_id 
-                                                    ? (item.membro?.nome || membros.find(m => m.id === item.pessoa_id)?.nome) 
-                                                    : item.pessoa_nome || "(Clique para definir pessoa)"
-                                                }
+                                            <span className={(item.pessoa_id || item.pessoa_nome) ? "text-green-600 dark:text-green-400 font-medium hover:underline flex flex-col items-start" : "text-muted-foreground italic text-lg hover:underline decoration-dashed"}>
+                                                {item.substituto_id ? (
+                                                    <>
+                                                        <span className="line-through text-muted-foreground text-sm font-normal">
+                                                            {item.membro?.nome || item.pessoa_nome}
+                                                        </span>
+                                                        <span className="flex items-center gap-1 font-bold">
+                                                            {item.substituto?.nome}
+                                                            <Badge variant="outline" className="text-[10px] h-4 px-1 py-0 border-green-200 bg-green-50 text-green-700">Sub</Badge>
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    item.pessoa_id 
+                                                        ? (item.membro?.nome || membros.find(m => m.id === item.pessoa_id)?.nome) 
+                                                        : item.pessoa_nome || "(Clique para definir pessoa)"
+                                                )}
                                             </span>
                                             {!item.pessoa_id && !item.pessoa_nome && <Edit3 className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />}
                                         </div>
@@ -527,7 +567,7 @@ export default function EventoViewPage() {
                                     size="sm" 
                                     variant="ghost" 
                                     className="text-xs text-muted-foreground hover:bg-yellow-50 hover:text-yellow-600"
-                                    onClick={() => handleOpenAssign(item)}
+                                    onClick={() => handleOpenAssign(item, 'substitute')}
                                 >
                                     <RefreshCw className="w-3 h-3 mr-1" /> Substituir
                                  </Button>
@@ -610,26 +650,33 @@ export default function EventoViewPage() {
         <DialogContent>
             <DialogHeader>
                 <DialogTitle>
-                    {selectedItem?.titulo}
+                    {isSubstitutionMode ? `Substituir em: ${selectedItem?.titulo}` : selectedItem?.titulo}
                 </DialogTitle>
             </DialogHeader>
             
             <div className="grid gap-4 py-4">
                 <div className="flex items-center space-x-2 pb-4 border-b">
-                        <Button 
-                        variant={assignType === 'member' ? 'default' : 'outline'} 
-                        size="sm"
-                        onClick={() => setAssignType('member')}
-                        >
-                        Membro da Igreja
-                        </Button>
-                        <Button 
-                        variant={assignType === 'external' ? 'default' : 'outline'} 
-                        size="sm"
-                        onClick={() => setAssignType('external')}
-                        >
-                        Pessoa Externa / Outro
-                        </Button>
+                        {!isSubstitutionMode && (
+                            <>
+                                <Button 
+                                variant={assignType === 'member' ? 'default' : 'outline'} 
+                                size="sm"
+                                onClick={() => setAssignType('member')}
+                                >
+                                Membro da Igreja
+                                </Button>
+                                <Button 
+                                variant={assignType === 'external' ? 'default' : 'outline'} 
+                                size="sm"
+                                onClick={() => setAssignType('external')}
+                                >
+                                Pessoa Externa / Outro
+                                </Button>
+                            </>
+                        )}
+                        {isSubstitutionMode && (
+                             <Badge variant="secondary">Substituição por Membro</Badge>
+                        )}
                 </div>
                 
                 {assignType === 'member' && (
@@ -655,6 +702,17 @@ export default function EventoViewPage() {
                             value={externalName} 
                             onChange={(e) => setExternalName(e.target.value)} 
                             placeholder="Digite o nome..." 
+                        />
+                    </div>
+                )}
+
+                {isSubstitutionMode && (
+                    <div className="grid gap-2">
+                        <Label>Motivo da Substituição</Label>
+                        <Textarea 
+                            value={substituteReason} 
+                            onChange={(e) => setSubstituteReason(e.target.value)} 
+                            placeholder="Ex: Doença, Imprevisto..." 
                         />
                     </div>
                 )}

@@ -33,7 +33,7 @@ export default function SharePage() {
 
       const { data: itemsData, error: itemsError } = await supabase
         .from('dbEscalas')
-        .select(`*, membro:pessoa_id(id, nome)`)
+        .select(`*, membro:pessoa_id(id, nome), substituto:substituto_id(id, nome)`)
         .eq('evento_id', id)
         .order('ordem');
       if (itemsError) throw itemsError;
@@ -193,7 +193,11 @@ export default function SharePage() {
                              {item.tipo === 'responsabilidade' && (
                                  <div className="flex items-center gap-2 font-medium text-lg">
                                     <User className={cn("h-4 w-4", isActive ? "text-green-600" : "text-green-600")} />
-                                    <span className={isActive ? "text-green-900" : "text-zinc-700"}>{item.membro?.nome || item.pessoa_nome || "---"}</span>
+                                    <span className={isActive ? "text-green-900" : "text-zinc-700"}>
+                                        {item.substituto_id 
+                                            ? (item.substituto?.nome) 
+                                            : (item.membro?.nome || item.pessoa_nome || "---")}
+                                    </span>
                                  </div>
                              )}
 

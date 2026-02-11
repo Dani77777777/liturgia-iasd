@@ -80,7 +80,10 @@ export interface EscalaItem {
     musica?: string | null;
     pessoa_id?: number | null;
     pessoa_nome?: string | null; // For non-members
+    substituto_id?: number | null;
+    motivo_substitucao?: string | null;
     observacoes?: string | null;
     status?: 'pendente' | 'atual' | 'concluido'; // Progress tracking
     membro?: Membro | null; // Joined field
+    substituto?: Membro | null; // Joined field
 }
