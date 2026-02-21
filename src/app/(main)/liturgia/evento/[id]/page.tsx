@@ -49,8 +49,49 @@ export default function EventoViewPage() {
 
   const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/share/${id}` : '';
 
+
+  // Realtime + polling fallback: sync with controller and other devices
   useEffect(() => {
-    if (id) fetchData();
+    if (!id) return;
+
+    // Full data load on mount (evento, membros, cargos, escala)
+    fetchData();
+
+    // Fetch only the escala items (fast, lightweight sync)
+    const syncEscala = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('dbEscalas')
+          .select(`*, membro:pessoa_id(id, nome), substituto:substituto_id(id, nome)`)
+          .eq('evento_id', id)
+          .order('ordem');
+        if (error || !data) return;
+        setEscala(data);
+      } catch (e) {
+        // Silently ignore sync errors
+      }
+    };
+
+    // Realtime channel (same pattern as presentation page)
+    const channel = supabase
+      .channel(`evento-escala-${id}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'dbEscalas',
+        filter: `evento_id=eq.${id}`,
+      }, () => {
+        syncEscala();
+      })
+      .subscribe();
+
+    // Polling fallback every 3s (works even without Realtime configured in Supabase)
+    const pollInterval = setInterval(syncEscala, 3000);
+
+    return () => {
+      supabase.removeChannel(channel);
+      clearInterval(pollInterval);
+    };
   }, [id]);
 
   useEffect(() => {
