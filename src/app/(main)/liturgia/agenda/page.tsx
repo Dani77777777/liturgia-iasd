@@ -72,12 +72,12 @@ function AgendaContent() {
   };
 
   const filteredEventos = useMemo(() => {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
     
     if (currentView === 'hoje') {
-      return eventos.filter(e => e.data.split('T')[0] === todayStr);
+      return eventos.filter(e => format(parseISO(e.data), 'yyyy-MM-dd') === todayStr);
     } else if (currentView === 'escalas') {
-      return eventos.filter(e => e.data.split('T')[0] > todayStr);
+      return eventos.filter(e => format(parseISO(e.data), 'yyyy-MM-dd') > todayStr);
     }
     return eventos;
   }, [eventos, currentView]);

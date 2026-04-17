@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { Evento, EscalaItem, Membro, EventoCargo } from '@/types/database';
 import { Loader2, Calendar, User, Music, Printer, Users } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -99,7 +99,7 @@ export default function SharePage() {
         <h1 className="text-3xl font-bold uppercase tracking-tight">{evento.titulo}</h1>
         <div className="flex items-center gap-2 text-zinc-600 mt-2 font-medium">
             <Calendar className="h-4 w-4" />
-            {format(new Date(evento.data), "EEEE, d 'de' MMMM 'de' yyyy", { locale: ptBR })}
+            {format(parseISO(evento.data), "EEEE, d 'de' MMMM 'de' yyyy", { locale: ptBR })}
         </div>
       </div>
 

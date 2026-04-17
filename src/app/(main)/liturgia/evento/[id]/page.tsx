@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { Evento, EscalaItem, Membro, EventoCargo } from '@/types/database';
 import { PlayCircle, StopCircle, ExternalLink, RefreshCw, Loader2, Music, User, FileText, Edit3, ArrowLeft, Share2, Copy, Check, ChevronUp, ChevronDown } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
@@ -423,7 +423,7 @@ export default function EventoViewPage() {
                     {evento?.titulo || "Culto"}
                 </h1>
                 <p className="text-muted-foreground text-xl mt-1">
-                    {evento?.data && format(new Date(evento.data), "EEEE, d 'de' MMMM", { locale: ptBR })}
+                    {evento?.data && format(parseISO(evento.data), "EEEE, d 'de' MMMM", { locale: ptBR })}
                 </p>
             </div>
         </div>

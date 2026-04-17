@@ -68,7 +68,7 @@ export function ScheduleEventDialog() {
         .from('dbEventos')
         .insert([{
           igreja_id: selectedChurchId,
-          data: date.toISOString(),
+          data: format(date, 'yyyy-MM-dd'),
           titulo: customTitle || selectedModel.nome,
           modelo_id: selectedModel.id
         }])
