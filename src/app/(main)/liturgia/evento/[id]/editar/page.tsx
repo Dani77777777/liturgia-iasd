@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
-import { Loader2, ArrowLeft, Eye, Save } from 'lucide-react';
+import { Loader2, ArrowLeft, Eye, Save, Clock } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
@@ -332,13 +332,49 @@ export default function EditarEventoPage() {
 
                         <div className={cn("space-y-2", (item.tipo === 'fixo') ? "md:col-span-2" : "")}>
                             <Label className="text-xs text-muted-foreground">Observações / Detalhes</Label>
-                            <Textarea 
-                                value={item.observacoes || ''} 
+                            <Textarea
+                                value={item.observacoes || ''}
                                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => updateLocal(item.id, 'observacoes', e.target.value)}
                                 onBlur={(e: React.FocusEvent<HTMLTextAreaElement>) => pushToDatabase(item.id, 'observacoes', e.target.value)}
                                 placeholder="Instruções para a equipe..."
                                 className="h-9 min-h-[2.25rem] resize-none focus:h-20 transition-all text-sm"
                             />
+                        </div>
+
+                        <div className="md:col-span-2 border-t pt-4 grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <Label className="text-xs text-muted-foreground flex items-center gap-1">
+                                    <Clock className="w-3 h-3" /> Duração (minutos)
+                                    {item.hora_fim_fixa && <span className="text-destructive">(desativado)</span>}
+                                </Label>
+                                <Input
+                                    type="number"
+                                    min="0"
+                                    disabled={!!item.hora_fim_fixa}
+                                    value={item.duracao ?? ''}
+                                    onChange={(e) => updateLocal(item.id, 'duracao', e.target.value ? parseInt(e.target.value) : null)}
+                                    onBlur={(e) => {
+                                        const val = e.target.value ? parseInt(e.target.value) : null;
+                                        pushToDatabase(item.id, 'duracao', val);
+                                    }}
+                                    placeholder="Ex: 10"
+                                    className={cn("h-9", item.hora_fim_fixa ? "opacity-40 cursor-not-allowed" : "")}
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                <Label className="text-xs text-muted-foreground flex items-center gap-1">
+                                    <Clock className="w-3 h-3" /> Hora de Fim Fixa
+                                    {item.duracao && <span className="text-destructive">(desativado)</span>}
+                                </Label>
+                                <Input
+                                    type="time"
+                                    disabled={!!item.duracao}
+                                    value={item.hora_fim_fixa ? item.hora_fim_fixa.slice(0, 5) : ''}
+                                    onChange={(e) => updateLocal(item.id, 'hora_fim_fixa', e.target.value || null)}
+                                    onBlur={(e) => pushToDatabase(item.id, 'hora_fim_fixa', e.target.value || null)}
+                                    className={cn("h-9", item.duracao ? "opacity-40 cursor-not-allowed" : "")}
+                                />
+                            </div>
                         </div>
                     </div>
                 </CardContent>

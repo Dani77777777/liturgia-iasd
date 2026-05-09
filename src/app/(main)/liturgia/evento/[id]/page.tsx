@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { Evento, EscalaItem, Membro, EventoCargo } from '@/types/database';
-import { PlayCircle, StopCircle, ExternalLink, RefreshCw, Loader2, Music, User, FileText, Edit3, ArrowLeft, Share2, Copy, Check, ChevronUp, ChevronDown } from 'lucide-react';
+import { PlayCircle, StopCircle, ExternalLink, RefreshCw, Loader2, Music, User, FileText, Edit3, ArrowLeft, Share2, Copy, Check, ChevronUp, ChevronDown, Clock } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
@@ -313,10 +313,13 @@ export default function EventoViewPage() {
   // --- Handlers: Timeline Control ---
 
   const handleSetCurrent = async (itemId: number | null) => {
+    const now = new Date().toISOString();
+
     // Optimistic UI Update first for speed
     setEscala(prev => prev.map(item => ({
         ...item,
-        status: item.id === itemId ? 'atual' : (item.status === 'atual' ? 'concluido' : item.status)
+        status: item.id === itemId ? 'atual' : (item.status === 'atual' ? 'concluido' : item.status),
+        hora_inicio: item.id === itemId ? now : item.hora_inicio,
     })));
 
     setLoading(true);
@@ -326,11 +329,11 @@ export default function EventoViewPage() {
             .update({ status: 'concluido' })
             .eq('evento_id', id)
             .eq('status', 'atual');
-            
+
         if (itemId) {
             await supabase
                 .from('dbEscalas')
-                .update({ status: 'atual' })
+                .update({ status: 'atual', hora_inicio: now })
                 .eq('id', itemId);
         }
 
@@ -344,15 +347,15 @@ export default function EventoViewPage() {
 
   const handleReset = async () => {
     if (!confirm('Tem a certeza que deseja reiniciar o culto? Isto irá repor o estado de todos os itens.')) return;
-    
+
     setLoading(true);
     try {
         await supabase
             .from('dbEscalas')
-            .update({ status: null })
+            .update({ status: null, hora_inicio: null })
             .eq('evento_id', id);
-            
-        setEscala(prev => prev.map(item => ({ ...item, status: undefined })));
+
+        setEscala(prev => prev.map(item => ({ ...item, status: undefined, hora_inicio: null })));
     } catch (e) {
         console.error(e);
     } finally {
@@ -405,6 +408,24 @@ export default function EventoViewPage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+
+  const formatarTempoItem = (item: EscalaItem): { inicio: string | null; fim: string | null; duracao: string | null } => {
+    const inicio = item.hora_inicio
+        ? new Date(item.hora_inicio).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
+        : null;
+
+    let fim: string | null = null;
+    if (item.hora_fim_fixa) {
+        fim = item.hora_fim_fixa.slice(0, 5); // HH:MM from HH:MM:SS
+    } else if (item.duracao && item.hora_inicio) {
+        const fimDate = new Date(new Date(item.hora_inicio).getTime() + item.duracao * 60000);
+        fim = fimDate.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    const duracao = item.duracao ? `${item.duracao} min` : null;
+
+    return { inicio, fim, duracao };
+  };
 
   if (loading && escala.length === 0 && !evento) return <div className="flex h-screen items-center justify-center"><Loader2 className="animate-spin h-8 w-8" /></div>;
   if (!evento && !loading) return <div className="p-10 text-center">Evento não encontrado</div>;
@@ -555,8 +576,23 @@ export default function EventoViewPage() {
                         <div className="flex-1">
                             <div className="flex items-center gap-2 mb-2">
                                 <h3 className="text-xl md:text-2xl font-semibold">{item.titulo}</h3>
-                                {/* Roles in items are minimal now, mainly special assignments like Soloist */}
                             </div>
+                            {(() => {
+                                const { inicio, fim, duracao } = formatarTempoItem(item);
+                                if (!inicio && !fim && !duracao) return null;
+                                return (
+                                    <div className="flex items-center gap-3 mb-3 text-xs text-muted-foreground flex-wrap">
+                                        <Clock className="w-3 h-3 shrink-0" />
+                                        {inicio && <span>Início: <strong>{inicio}</strong></span>}
+                                        {fim && (
+                                            <span className={item.hora_fim_fixa ? "text-amber-600 dark:text-amber-400 font-semibold" : ""}>
+                                                Fim: <strong>{fim}</strong>{item.hora_fim_fixa ? " (fixo)" : " (aprox.)"}
+                                            </span>
+                                        )}
+                                        {!fim && duracao && <span>Duração: <strong>{duracao}</strong></span>}
+                                    </div>
+                                );
+                            })()}
                             
                             <div className="text-xl md:text-3xl text-foreground/90 font-light flex flex-col gap-1">
                                 {item.tipo === 'musica' && (

@@ -18,6 +18,8 @@ export interface LiturgiaModeloItem {
     musica_fixa?: string;
     fixo: boolean;
     funcao_id?: number | null; // Link to specific function
+    duracao?: number | null; // Duration in minutes
+    hora_fim_fixa?: string | null; // Fixed end time HH:MM
 }
 
 export interface ModeloCargo {
@@ -84,6 +86,9 @@ export interface EscalaItem {
     motivo_substitucao?: string | null;
     observacoes?: string | null;
     status?: 'pendente' | 'atual' | 'concluido'; // Progress tracking
+    duracao?: number | null; // Duration in minutes
+    hora_fim_fixa?: string | null; // Fixed end time HH:MM:SS (from DB time type)
+    hora_inicio?: string | null; // Timestamptz recorded when activity becomes 'atual'
     membro?: Membro | null; // Joined field
     substituto?: Membro | null; // Joined field
 }

@@ -217,6 +217,18 @@ export function ModelForm({ initialData }: ModelFormProps) {
     <div className="space-y-8 max-w-4xl mx-auto pb-20">
       <div className="space-y-4">
 
+        {/* --- MODEL NAME --- */}
+        <div className="space-y-2">
+          <Label htmlFor="model-name" className="text-sm font-semibold">Nome do Modelo</Label>
+          <Input
+            id="model-name"
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            placeholder="Ex: Culto de Sábado de Manhã"
+            className="text-lg"
+          />
+        </div>
+
         {/* --- REQUIRED ROLES SECTION --- */}
         <Card className="border-dashed border-2 bg-muted/20">
             <CardHeader className="pb-3">
@@ -351,12 +363,45 @@ export function ModelForm({ initialData }: ModelFormProps) {
                 {item.tipo !== 'seccao' && (
                     <div className="md:col-span-2 space-y-2">
                        <Label className="text-xs text-muted-foreground">Instruções ou Detalhes Padrão (Opcional)</Label>
-                       <Input 
-                          value={item.instrucoes || ''} 
+                       <Input
+                          value={item.instrucoes || ''}
                           onChange={(e) => updateItem(index, 'instrucoes', e.target.value)}
                           placeholder="Ex: Ancião ouve a oração de joelhos..."
                           className="text-sm text-muted-foreground"
                        />
+                    </div>
+                )}
+
+                {item.tipo !== 'seccao' && (
+                    <div className="md:col-span-2 grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                            <Label className="text-xs text-muted-foreground">
+                                Duração (minutos)
+                                {item.hora_fim_fixa && <span className="ml-1 text-destructive">(desativado — hora de fim definida)</span>}
+                            </Label>
+                            <Input
+                                type="number"
+                                min="0"
+                                value={item.duracao ?? ''}
+                                disabled={!!item.hora_fim_fixa}
+                                onChange={(e) => updateItem(index, 'duracao', e.target.value ? parseInt(e.target.value) : null)}
+                                placeholder="Ex: 10"
+                                className={item.hora_fim_fixa ? "opacity-40 cursor-not-allowed" : ""}
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label className="text-xs text-muted-foreground">
+                                Hora de Fim Fixa
+                                {item.duracao && <span className="ml-1 text-destructive">(desativado — duração definida)</span>}
+                            </Label>
+                            <Input
+                                type="time"
+                                value={item.hora_fim_fixa || ''}
+                                disabled={!!item.duracao}
+                                onChange={(e) => updateItem(index, 'hora_fim_fixa', e.target.value || null)}
+                                className={item.duracao ? "opacity-40 cursor-not-allowed" : ""}
+                            />
+                        </div>
                     </div>
                 )}
               </div>

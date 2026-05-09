@@ -86,6 +86,8 @@ export function ScheduleEventDialog() {
           tipo: item.tipo,
           observacoes: item.instrucoes || null,
           musica: item.musica_fixa || null,
+          duracao: item.duracao || null,
+          hora_fim_fixa: item.hora_fim_fixa || null,
           pessoa_id: null
         }));
 
