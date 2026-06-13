@@ -20,13 +20,11 @@ export default function PresentationPage() {
 
   const [time, setTime] = useState('');
   const [tempoRestante, setTempoRestante] = useState<number | null>(null); // seconds, can be negative
-  const [duracaoTotal, setDuracaoTotal] = useState<number | null>(null);   // total seconds of the activity
 
   const calcularTempo = (escalaAtual: EscalaItem[]) => {
     const activeItem = escalaAtual.find(i => i.status === 'atual');
     if (!activeItem) {
       setTempoRestante(null);
-      setDuracaoTotal(null);
       return;
     }
 
@@ -36,24 +34,13 @@ export default function PresentationPage() {
       const [h, m] = activeItem.hora_fim_fixa.split(':').map(Number);
       const fim = new Date(now);
       fim.setHours(h, m, 0, 0);
-      const restante = Math.round((fim.getTime() - now.getTime()) / 1000);
-      setTempoRestante(restante);
-
-      // Total = from hora_inicio to hora_fim_fixa (if both exist), else from now to fim
-      if (activeItem.hora_inicio) {
-        const total = Math.round((fim.getTime() - new Date(activeItem.hora_inicio).getTime()) / 1000);
-        setDuracaoTotal(total);
-      } else {
-        setDuracaoTotal(null);
-      }
+      setTempoRestante(Math.round((fim.getTime() - now.getTime()) / 1000));
     } else if (activeItem.duracao && activeItem.hora_inicio) {
       const totalMs = activeItem.duracao * 60000;
       const fim = new Date(new Date(activeItem.hora_inicio).getTime() + totalMs);
       setTempoRestante(Math.round((fim.getTime() - now.getTime()) / 1000));
-      setDuracaoTotal(activeItem.duracao * 60);
     } else {
       setTempoRestante(null);
-      setDuracaoTotal(null);
     }
   };
 
@@ -125,14 +112,11 @@ export default function PresentationPage() {
     return segundos < 0 ? `+${m}:${s}` : `${m}:${s}`;
   };
 
-  const getContagemClasses = (restante: number, total: number | null): string => {
-    if (restante < 0) return 'text-red-500 animate-pulse';
-    if (!total || total <= 0) return 'text-blue-400';
-    const pct = restante / total;
-    if (pct <= 0.01) return 'text-red-500 animate-pulse';
-    if (pct <= 0.10) return 'text-red-500';
-    if (pct <= 0.25) return 'text-amber-400';
-    return 'text-blue-400';
+  const getContagemClasses = (restante: number): string => {
+    if (restante < 0) return 'text-red-500 animate-pulse'; // passou → vermelho a piscar
+    if (restante <= 60) return 'text-red-500';             // falta ≤ 1 min → vermelho
+    if (restante <= 600) return 'text-amber-500';          // falta ≤ 10 min → laranja
+    return 'text-blue-400';                                // normal
   };
 
   const activeIndex = escala.findIndex(i => i.status === 'atual');
@@ -177,7 +161,7 @@ export default function PresentationPage() {
               {tempoRestante !== null && (
                 <div className={cn(
                   "text-7xl font-black font-mono tracking-widest",
-                  getContagemClasses(tempoRestante, duracaoTotal)
+                  getContagemClasses(tempoRestante)
                 )}>
                   {formatarContagem(tempoRestante)}
                 </div>
@@ -239,11 +223,14 @@ export default function PresentationPage() {
                   }
                   const duracao = item.duracao ? `${item.duracao} min` : null;
                   if (!inicio && !fim && !duracao) return null;
+                  const fimColor = tempoRestante !== null
+                    ? getContagemClasses(tempoRestante)
+                    : (item.hora_fim_fixa ? "text-amber-400/80" : "text-white/40");
                   return (
-                    <div className="flex items-center justify-center gap-6 text-white/50 text-xl font-mono mt-4">
+                    <div className="flex items-center justify-center gap-6 text-white/50 text-2xl font-mono mt-4">
                       {inicio && <span>▶ {inicio}</span>}
                       {fim && (
-                        <span className={item.hora_fim_fixa ? "text-amber-400/80" : "text-white/40"}>
+                        <span className={cn("font-bold", fimColor)}>
                           ■ {fim}{item.hora_fim_fixa ? "" : " ~"}
                         </span>
                       )}
