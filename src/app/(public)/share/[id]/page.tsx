@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { Evento, EscalaItem, Membro, EventoCargo } from '@/types/database';
-import { Loader2, Calendar, User, Music, Printer, Users } from 'lucide-react';
+import { Loader2, Calendar, User, Music, Printer, Users, Clock } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
@@ -79,6 +79,24 @@ export default function SharePage() {
         supabase.removeChannel(channel);
     };
   }, [id]);
+
+  const formatarTempoItem = (item: EscalaItem): { inicio: string | null; fim: string | null; duracao: string | null } => {
+    const inicio = item.hora_inicio
+        ? new Date(item.hora_inicio).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
+        : null;
+
+    let fim: string | null = null;
+    if (item.hora_fim_fixa) {
+        fim = item.hora_fim_fixa.slice(0, 5); // HH:MM from HH:MM:SS
+    } else if (item.duracao && item.hora_inicio) {
+        const fimDate = new Date(new Date(item.hora_inicio).getTime() + item.duracao * 60000);
+        fim = fimDate.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    const duracao = item.duracao ? `${item.duracao} min` : null;
+
+    return { inicio, fim, duracao };
+  };
 
   if (loading) return <div className="flex h-screen items-center justify-center bg-white"><Loader2 className="animate-spin h-8 w-8 text-zinc-500" /></div>;
   if (!evento) return <div className="p-10 text-center">Evento não encontrado</div>;
@@ -177,6 +195,22 @@ export default function SharePage() {
                              <div className={cn("font-semibold text-lg", isActive ? "text-blue-900" : "text-zinc-800")}>
                                 {item.titulo}
                             </div>
+                            {(() => {
+                                const { inicio, fim, duracao } = formatarTempoItem(item);
+                                if (!inicio && !fim && !duracao) return null;
+                                return (
+                                    <div className="flex items-center gap-2 mt-1 text-xs text-zinc-500 flex-wrap">
+                                        <Clock className="w-3 h-3 shrink-0" />
+                                        {inicio && <span>Início: <strong>{inicio}</strong></span>}
+                                        {fim && (
+                                            <span className={item.hora_fim_fixa ? "text-amber-600 font-semibold" : ""}>
+                                                Fim: <strong>{fim}</strong>{item.hora_fim_fixa ? " (fixo)" : " (aprox.)"}
+                                            </span>
+                                        )}
+                                        {!fim && duracao && <span>Duração: <strong>{duracao}</strong></span>}
+                                    </div>
+                                );
+                            })()}
                             {item.tipo === 'fixo' && item.observacoes && (
                                 <span className="block text-sm font-normal italic text-zinc-500 mt-1">{item.observacoes}</span>
                             )}
