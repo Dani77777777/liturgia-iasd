@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Liturgia IASD
 
-## Getting Started
+Gestão da liturgia dos cultos: modelos, escalas, equipa de apoio, controlo ao vivo, projeção e página pública de partilha.
+Next.js 16 + Supabase. O programa para Windows está em [`../liturgia-iasd-desktop`](../liturgia-iasd-desktop).
 
-First, run the development server:
+## Começar
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+bun install
+bun dev          # http://localhost:3000
+bun run test     # testes (vitest)
+bun run lint
+bun run build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Variáveis em `.env.local`: `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Base de dados
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+As alterações ao esquema estão em `supabase/migrations/`. Executar cada ficheiro uma vez no Supabase (SQL Editor).
+O site funciona sem elas, mas algumas funcionalidades (hora do culto, mensagem na projeção, aparência da projeção,
+mudança de item atómica, várias pessoas por item) só ficam ativas depois de executar, por ordem, `20260927_melhorias_liturgia.sql` e `20260928_participantes.sql`.
 
-## Learn More
+## Páginas
 
-To learn more about Next.js, take a look at the following resources:
+| Rota | O que é |
+|---|---|
+| `/liturgia/agenda` | Cultos de hoje, próximos e anteriores |
+| `/liturgia/evento/[id]` | Controlo ao vivo (anterior/próximo, substituições, mensagem no ecrã) |
+| `/liturgia/evento/[id]/editar` | Editar título/data/hora, itens (arrastar para reordenar) e equipa |
+| `/liturgia/modelos` | Modelos de liturgia |
+| `/configuracoes/funcoes` | Funções/cargos |
+| `/configuracoes/projecao` | Cores, logótipo e conteúdo do ecrã de projeção |
+| `/present/[id]` | Ecrã de projeção |
+| `/share/[id]` | Página pública (QR code) que acompanha o culto em tempo real |
+| `/share/mes/[aaaa-mm]?igreja=N` | Escalas do mês para imprimir/PDF ou copiar para WhatsApp |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+A projeção é para a **tribuna** (equipa à frente), não para a congregação: mostra o momento atual,
+o tempo que falta e as mensagens do som ("Mensagem à tribuna").
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Cada item da escala pode ter várias pessoas, ligações a funções ("quem for Pregador") e música ao
+mesmo tempo — ver `src/lib/participantes.ts` e a migração `20260928_participantes.sql`.
 
-## Deploy on Vercel
+## Código
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/hooks/use-evento.ts` — carrega um culto e mantém-no em tempo real (Realtime, com polling se falhar).
+- `src/lib/escala.ts` — navegação entre itens, tempos, previsão do fim do culto (com testes).
+- `src/lib/datas.ts` — datas: `dbEventos.data` é meia-noite UTC; usar sempre `parseDataEvento()`.
+- `src/lib/acoes.ts` — `definirItemAtual()` (RPC atómica com alternativa).
+- `src/data/hinario.json` — Novo Hinário Adventista (600 hinos, só número e título), usado pelas sugestões
+  do campo de música (`src/lib/hinario.ts`). Fica no código, não na base de dados.

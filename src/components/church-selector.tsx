@@ -2,7 +2,7 @@
 
 import { useChurch } from '@/components/church-provider';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Loader2, Building2 } from 'lucide-react';
+import { Building2 } from 'lucide-react';
 
 export function ChurchSelector() {
   const { igrejas, selectedChurchId, setChurchId, loading } = useChurch();
@@ -18,15 +18,12 @@ export function ChurchSelector() {
   return (
     <div className="flex items-center gap-2">
         <Building2 className="w-4 h-4 text-muted-foreground" />
-        <Select 
-            value={selectedChurchId?.toString()} 
-            onValueChange={(val) => {
-                setChurchId(parseInt(val));
-                window.location.reload(); // Force reload to ensure all queries re-run with new ID
-            }}
+        <Select
+            value={selectedChurchId?.toString()}
+            onValueChange={(val) => setChurchId(parseInt(val))}
         >
             <SelectTrigger className="w-[200px] bg-background">
-                <SelectValue placeholder="Selecione a Igreja" />
+                <SelectValue placeholder="Selecione a igreja" />
             </SelectTrigger>
             <SelectContent>
                 {igrejas.map(igreja => (

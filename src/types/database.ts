@@ -1,5 +1,7 @@
 export type TipoItem = 'musica' | 'responsabilidade' | 'fixo' | 'seccao';
 
+export type EstadoItem = 'pendente' | 'atual' | 'concluido';
+
 export interface Funcao {
     id: number;
     nome: string;
@@ -10,6 +12,29 @@ export interface Funcao {
     igreja_id?: number | null;
 }
 
+/**
+ * A person taking part in a schedule item. Either a member, an external
+ * name, or a link to one of the event's roles (e.g. "whoever preaches").
+ * Stored as JSON in dbEscalas.participantes. `nome`/`substituto_nome` are
+ * snapshots so every screen can show names without extra queries.
+ */
+export interface Participante {
+    pessoa_id?: number | null;
+    nome?: string | null;
+    funcao_id?: number | null;
+    substituto_id?: number | null;
+    substituto_nome?: string | null;
+    motivo_substitucao?: string | null;
+    /** Optional label, e.g. "canta", "piano", "lê". */
+    papel?: string | null;
+}
+
+/** Who a model item expects: a slot linked to a role, or one to fill per service. */
+export interface SlotModelo {
+    funcao_id?: number | null;
+    papel?: string | null;
+}
+
 export interface LiturgiaModeloItem {
     id: string; // UUID generated on frontend for keying
     titulo: string;
@@ -17,9 +42,11 @@ export interface LiturgiaModeloItem {
     instrucoes?: string;
     musica_fixa?: string;
     fixo: boolean;
-    funcao_id?: number | null; // Link to specific function
+    funcao_id?: number | null; // legacy, unused
     duracao?: number | null; // Duration in minutes
     hora_fim_fixa?: string | null; // Fixed end time HH:MM
+    /** Expected participants. Missing on old models (see slotsDoModelo). */
+    participantes?: SlotModelo[];
 }
 
 export interface ModeloCargo {
@@ -30,6 +57,15 @@ export interface ModeloCargo {
     funcao?: Funcao;
 }
 
+export interface Membro {
+    id: number;
+    nome: string;
+    id_igreja?: number | null;
+}
+
+/** Only the fields we select when joining a member. */
+export type MembroResumo = Pick<Membro, 'id' | 'nome'>;
+
 export interface EventoCargo {
     id: number;
     evento_id: number;
@@ -39,9 +75,9 @@ export interface EventoCargo {
     substituto_id?: number | null;
     motivo_substitucao?: string | null;
     confirmado: boolean;
-    funcao?: Funcao;
-    membro?: Membro; // Joined
-    substituto?: Membro; // Joined
+    funcao?: Funcao | null;
+    membro?: MembroResumo | null; // Joined
+    substituto?: MembroResumo | null; // Joined
 }
 
 export interface LiturgiaModelo {
@@ -58,19 +94,15 @@ export interface Igreja {
     local: string;
 }
 
-export interface Membro {
-    id: number;
-    nome: string;
-    // Add other fields as necessary from existing table
-}
-
 export interface Evento {
     id: number;
     created_at: string;
     igreja_id: number;
-    data: string; // ISO string
-    titulo?: string;
+    data: string; // timestamptz at 00:00 UTC — use parseDataEvento()
+    titulo?: string | null;
     modelo_id?: number | null;
+    hora?: string | null; // HH:MM:SS — requires the 2026-09-27 migration
+    mensagem_projecao?: string | null; // requires the 2026-09-27 migration
 }
 
 export interface EscalaItem {
@@ -82,13 +114,28 @@ export interface EscalaItem {
     musica?: string | null;
     pessoa_id?: number | null;
     pessoa_nome?: string | null; // For non-members
+    funcao_id?: number | null;
     substituto_id?: number | null;
     motivo_substitucao?: string | null;
     observacoes?: string | null;
-    status?: 'pendente' | 'atual' | 'concluido'; // Progress tracking
+    status?: EstadoItem | null; // Progress tracking
     duracao?: number | null; // Duration in minutes
     hora_fim_fixa?: string | null; // Fixed end time HH:MM:SS (from DB time type)
     hora_inicio?: string | null; // Timestamptz recorded when activity becomes 'atual'
-    membro?: Membro | null; // Joined field
-    substituto?: Membro | null; // Joined field
+    /** Requires the 2026-09-28 migration; null/undefined on old rows → use participantesDoItem(). */
+    participantes?: Participante[] | null;
+    membro?: MembroResumo | null; // Joined field (legacy single person)
+    substituto?: MembroResumo | null; // Joined field (legacy single person)
+}
+
+/** Per-church projection look (table dbLiturgiaConfig). */
+export interface LiturgiaConfig {
+    igreja_id: number;
+    logo_url: string | null;
+    cor_fundo: string;
+    cor_texto: string;
+    cor_destaque: string;
+    mostrar_relogio: boolean;
+    mostrar_seguinte: boolean;
+    mensagem_espera: string | null;
 }

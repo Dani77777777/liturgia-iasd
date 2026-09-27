@@ -2,21 +2,20 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+import { Loader2, Plus } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { LiturgiaModelo } from '@/types/database';
+import { dataParaBD } from '@/lib/datas';
+import { faltaMigracao } from '@/lib/acoes';
+import { participantesDeSlots, slotsDoModelo } from '@/lib/participantes';
+import { useChurch } from '@/components/church-provider';
+import { DatePicker } from '@/components/date-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { CalendarIcon, Loader2, Plus } from 'lucide-react';
-import { format } from 'date-fns';
-import { ptBR } from 'date-fns/locale';
-import { cn } from '@/lib/utils';
-
-import { useChurch } from '@/components/church-provider';
 
 export function ScheduleEventDialog() {
   const router = useRouter();
@@ -25,61 +24,53 @@ export function ScheduleEventDialog() {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [modelos, setModelos] = useState<LiturgiaModelo[]>([]);
-  
+
   const [date, setDate] = useState<Date | undefined>(new Date());
+  const [hora, setHora] = useState('');
   const [selectedModelId, setSelectedModelId] = useState<string>('');
   const [customTitle, setCustomTitle] = useState('');
 
   useEffect(() => {
-    if (open && selectedChurchId) {
-      fetchModelos();
-    }
-  }, [open, selectedChurchId]);
-
-  const fetchModelos = async () => {
-    if (!selectedChurchId) return;
-    const { data } = await supabase
+    if (!open || !selectedChurchId) return;
+    supabase
       .from('dbLiturgiaModelos')
-
-      .select('*, cargos:dbModeloCargos(*)') // Fetch required roles
+      .select('*, cargos:dbModeloCargos(*)')
       .eq('igreja_id', selectedChurchId)
-      .order('nome');
-    setModelos(data || []);
-  };
+      .order('nome')
+      .then(({ data }) => setModelos(data || []));
+  }, [open, selectedChurchId]);
 
   const handleSchedule = async () => {
     if (!date || !selectedModelId) {
-      alert('Selecione uma data e um modelo.');
+      toast.error('Selecione uma data e um modelo.');
       return;
     }
-
     if (!selectedChurchId) {
-        alert('Selecione uma igreja primeiro.');
-        return;
+      toast.error('Selecione uma igreja primeiro.');
+      return;
     }
+    const selectedModel = modelos.find(m => m.id.toString() === selectedModelId);
+    if (!selectedModel) return;
 
     setLoading(true);
     try {
-      const selectedModel = modelos.find(m => m.id.toString() === selectedModelId);
-      if (!selectedModel) throw new Error('Modelo não encontrado');
+      // 1. Create the event (retry without "hora" if the migration hasn't run yet)
+      const base = {
+        igreja_id: selectedChurchId,
+        data: dataParaBD(date),
+        titulo: customTitle.trim() || selectedModel.nome,
+        modelo_id: selectedModel.id,
+      };
+      let res = await supabase.from('dbEventos').insert([{ ...base, ...(hora ? { hora } : {}) }]).select().single();
+      if (res.error && hora && faltaMigracao(res.error)) {
+        res = await supabase.from('dbEventos').insert([base]).select().single();
+      }
+      if (res.error) throw res.error;
+      const eventData = res.data;
 
-      // 1. Create Event
-      const { data: eventData, error: eventError } = await supabase
-        .from('dbEventos')
-        .insert([{
-          igreja_id: selectedChurchId,
-          data: format(date, 'yyyy-MM-dd'),
-          titulo: customTitle || selectedModel.nome,
-          modelo_id: selectedModel.id
-        }])
-        .select()
-        .single();
-
-      if (eventError) throw eventError;
-
-      // 2. Copy Items to Escala
-      if (selectedModel.itens && selectedModel.itens.length > 0) {
-        const escalaItems = selectedModel.itens.map((item, index) => ({
+      // 2. Copy the model items into the schedule
+      if (selectedModel.itens?.length) {
+        const linhas = selectedModel.itens.map((item, index) => ({
           evento_id: eventData.id,
           ordem: index + 1,
           titulo: item.titulo,
@@ -88,39 +79,34 @@ export function ScheduleEventDialog() {
           musica: item.musica_fixa || null,
           duracao: item.duracao || null,
           hora_fim_fixa: item.hora_fim_fixa || null,
-          pessoa_id: null
+          pessoa_id: null,
+          participantes: item.tipo === 'seccao' ? [] : participantesDeSlots(slotsDoModelo(item)),
         }));
-
-        const { error: escalaError } = await supabase
-          .from('dbEscalas')
-          .insert(escalaItems);
-
-        if (escalaError) throw escalaError;
+        let { error } = await supabase.from('dbEscalas').insert(linhas);
+        if (error && faltaMigracao(error)) {
+          // Before the participants migration: old single-person columns only
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          ({ error } = await supabase.from('dbEscalas').insert(linhas.map(({ participantes: _p, ...resto }) => resto)));
+        }
+        if (error) throw error;
       }
 
-      // 3. Copy Cargos to Evento (Staff)
-      // @ts-ignore
-      if (selectedModel.cargos && selectedModel.cargos.length > 0) {
-          // @ts-ignore
-          const eventoCargos = selectedModel.cargos.map(cargo => ({
-              evento_id: eventData.id,
-              funcao_id: cargo.funcao_id,
-              // pessoa_id, etc starts null
-          }));
-          
-          const { error: cargoError } = await supabase
-              .from('dbEventoCargos')
-              .insert(eventoCargos);
-
-          if (cargoError) console.error('Error creating event roles:', cargoError);
+      // 3. Copy the model's staff roles
+      if (selectedModel.cargos?.length) {
+        const { error } = await supabase.from('dbEventoCargos').insert(
+          selectedModel.cargos.map(cargo => ({ evento_id: eventData.id, funcao_id: cargo.funcao_id }))
+        );
+        if (error) {
+          console.error('Error creating event roles:', error);
+          toast.warning('O culto foi criado, mas a equipa de apoio não foi copiada.');
+        }
       }
 
       setOpen(false);
       router.push(`/liturgia/evento/${eventData.id}`);
-      router.refresh();
     } catch (error) {
       console.error('Error scheduling event:', error);
-      alert('Erro ao agendar evento.');
+      toast.error('Erro ao agendar o culto.');
     } finally {
       setLoading(false);
     }
@@ -131,48 +117,32 @@ export function ScheduleEventDialog() {
       <DialogTrigger asChild>
         <Button>
           <Plus className="mr-2 h-4 w-4" />
-          Agendar Culto
+          Agendar culto
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Agendar Novo Culto</DialogTitle>
+          <DialogTitle>Agendar novo culto</DialogTitle>
           <DialogDescription>
             Escolha a data e o modelo de liturgia para criar a escala.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-4">
-          <div className="grid gap-2">
-            <Label>Data do Evento</Label>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  variant={"outline"}
-                  className={cn(
-                    "w-full justify-start text-left font-normal",
-                    !date && "text-muted-foreground"
-                  )}
-                >
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {date ? format(date, "PPP", { locale: ptBR }) : <span>Selecione uma data</span>}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0">
-                <Calendar
-                  mode="single"
-                  selected={date}
-                  onSelect={setDate}
-                  initialFocus
-                  locale={ptBR}
-                />
-              </PopoverContent>
-            </Popover>
+          <div className="grid grid-cols-[1fr_auto] gap-3">
+            <div className="grid gap-2">
+              <Label>Data</Label>
+              <DatePicker value={date} onChange={setDate} />
+            </div>
+            <div className="grid gap-2">
+              <Label>Hora (opcional)</Label>
+              <Input type="time" value={hora} onChange={(e) => setHora(e.target.value)} className="w-28" />
+            </div>
           </div>
           <div className="grid gap-2">
-            <Label>Modelo de Liturgia</Label>
+            <Label>Modelo de liturgia</Label>
             <Select onValueChange={setSelectedModelId} value={selectedModelId}>
               <SelectTrigger>
-                <SelectValue placeholder="Selecione um modelo base" />
+                <SelectValue placeholder="Selecione um modelo" />
               </SelectTrigger>
               <SelectContent>
                 {modelos.map((modelo) => (
@@ -184,9 +154,9 @@ export function ScheduleEventDialog() {
             </Select>
           </div>
           <div className="grid gap-2">
-            <Label>Título Personalizado (Opcional)</Label>
-            <Input 
-              placeholder="Ex: Culto de Natal" 
+            <Label>Título personalizado (opcional)</Label>
+            <Input
+              placeholder="Ex: Culto de Natal"
               value={customTitle}
               onChange={(e) => setCustomTitle(e.target.value)}
             />
@@ -195,7 +165,7 @@ export function ScheduleEventDialog() {
         <DialogFooter>
           <Button onClick={handleSchedule} disabled={loading}>
             {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Criar Escala
+            Criar escala
           </Button>
         </DialogFooter>
       </DialogContent>

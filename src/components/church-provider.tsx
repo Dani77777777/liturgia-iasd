@@ -20,34 +20,34 @@ const ChurchContext = createContext<ChurchContextType>({
   loading: true,
 });
 
+const STORAGE_KEY = 'liturgia_church_id';
+
+function guardar(id: number) {
+  try { localStorage.setItem(STORAGE_KEY, id.toString()); } catch { /* private mode */ }
+  // Tell the desktop app which church to keep offline.
+  window.electron?.setIgreja?.(id);
+}
+
 export function ChurchProvider({ children }: { children: ReactNode }) {
   const [selectedChurchId, setSelectedChurchId] = useState<number | null>(null);
-  const [selectedChurch, setSelectedChurch] = useState<Igreja | null>(null);
   const [igrejas, setIgrejas] = useState<Igreja[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Load churches and restore selection
+  // Load churches and restore selection (falls back to the first one)
   useEffect(() => {
     async function loadChurches() {
       try {
-        const { data, error } = await supabase.from('dbIgrejas').select('*').order('local');
+        const { data, error } = await supabase.from('dbIgrejas').select('id, local').order('local');
         if (error) throw error;
-        
-        setIgrejas(data || []);
-        
-        // Restore from localStorage
-        const storedId = localStorage.getItem('liturgia_church_id');
-        if (storedId) {
-            const id = parseInt(storedId);
-            const church = data?.find(i => i.id === id);
-            if (church) {
-                setSelectedChurchId(id);
-                setSelectedChurch(church);
-            }
-        } else if (data && data.length > 0) {
-            // Default to first if none selected
-            setSelectedChurchId(data[0].id);
-            setSelectedChurch(data[0]);
+        const lista = data || [];
+        setIgrejas(lista);
+
+        let storedId: number | null = null;
+        try { storedId = parseInt(localStorage.getItem(STORAGE_KEY) || ''); } catch { /* ignore */ }
+        const escolhida = lista.find(i => i.id === storedId) ?? lista[0];
+        if (escolhida) {
+          setSelectedChurchId(escolhida.id);
+          guardar(escolhida.id);
         }
       } catch (err) {
         console.error('Error loading churches:', err);
@@ -59,14 +59,13 @@ export function ChurchProvider({ children }: { children: ReactNode }) {
     loadChurches();
   }, []);
 
+  // Pages re-fetch through their selectedChurchId effects — no reload needed.
   const setChurchId = (id: number) => {
     setSelectedChurchId(id);
-    const church = igrejas.find(i => i.id === id) || null;
-    setSelectedChurch(church);
-    localStorage.setItem('liturgia_church_id', id.toString());
-    // Optional: reload page to force refresh of all data? Or just let React handle it via context updates
-    // For now, let's assume components listen to the context.
+    guardar(id);
   };
+
+  const selectedChurch = igrejas.find(i => i.id === selectedChurchId) ?? null;
 
   return (
     <ChurchContext.Provider value={{ selectedChurchId, selectedChurch, setChurchId, igrejas, loading }}>

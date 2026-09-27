@@ -124,3 +124,12 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Projection: message to the platform flashes a few times, then stays on. */
+@keyframes alerta-tribuna {
+  0%, 100% { background-color: #fbbf24; }
+  50% { background-color: #ef4444; color: #fff; }
+}
+.alerta-tribuna {
+  animation: alerta-tribuna 0.8s ease-in-out 6;
+}

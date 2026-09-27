@@ -16,7 +16,7 @@ export default function EditarModeloPage() {
     useEffect(() => {
         if (!id) return;
         const fetchModelo = async () => {
-            const { data, error } = await supabase
+            const { data } = await supabase
                 .from('dbLiturgiaModelos')
                 .select('*, cargos:dbModeloCargos(*)')
                 .eq('id', id)
@@ -28,7 +28,7 @@ export default function EditarModeloPage() {
         fetchModelo();
     }, [id]);
 
-    if (loading) return <div className="p-10 text-center">Carregando...</div>;
+    if (loading) return <div className="p-10 text-center">A carregar...</div>;
     if (!modelo) return <div className="p-10 text-center">Modelo não encontrado</div>;
 
     return (

@@ -6,55 +6,52 @@ import { LiturgiaModelo } from '@/types/database';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Plus, Edit, Trash2, Calendar } from 'lucide-react';
+import { Plus, Edit, Trash2, Calendar, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { useChurch } from '@/components/church-provider';
+import { useConfirmar } from '@/components/confirm-provider';
 
 export default function LiturgiaModelosPage() {
   const [modelos, setModelos] = useState<LiturgiaModelo[]>([]);
   const [loading, setLoading] = useState(true);
   const { selectedChurchId } = useChurch();
-
-  useEffect(() => {
-    if (selectedChurchId) {
-        fetchModelos();
-    }
-  }, [selectedChurchId]);
+  const confirmar = useConfirmar();
 
   const fetchModelos = async () => {
     if (!selectedChurchId) return;
     setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from('dbLiturgiaModelos')
-        .select('*')
-        .eq('igreja_id', selectedChurchId)
-        .order('nome');
-      
-      if (error) throw error;
-      setModelos(data || []);
-    } catch (error) {
-      console.error('Error fetching models:', error);
-    } finally {
-      setLoading(false);
-    }
+    const { data, error } = await supabase
+      .from('dbLiturgiaModelos')
+      .select('*')
+      .eq('igreja_id', selectedChurchId)
+      .order('nome');
+    if (error) toast.error('Erro ao carregar os modelos.');
+    else setModelos(data || []);
+    setLoading(false);
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm('Tem certeza que deseja apagar este modelo?')) return;
-    
-    try {
-      const { error } = await supabase
-        .from('dbLiturgiaModelos')
-        .delete()
-        .eq('id', id);
-        
-      if (error) throw error;
-      fetchModelos();
-    } catch (error) {
+  useEffect(() => {
+    fetchModelos();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedChurchId]);
+
+  const handleDelete = async (modelo: LiturgiaModelo) => {
+    const ok = await confirmar({
+      titulo: `Apagar o modelo "${modelo.nome}"?`,
+      descricao: 'Os cultos já criados a partir deste modelo não são afetados.',
+      confirmar: 'Apagar',
+      destrutivo: true,
+    });
+    if (!ok) return;
+
+    const { error } = await supabase.from('dbLiturgiaModelos').delete().eq('id', modelo.id);
+    if (error) {
       console.error('Error deleting model:', error);
-      alert('Erro ao apagar modelo');
+      toast.error('Erro ao apagar o modelo.');
+      return;
     }
+    fetchModelos();
   };
 
   return (
@@ -63,7 +60,7 @@ export default function LiturgiaModelosPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Modelos de Liturgia</h1>
           <p className="text-muted-foreground mt-2">
-            Gerencie os modelos base para os cultos e eventos.
+            Modelos base para os cultos e eventos.
           </p>
         </div>
         <Button asChild>
@@ -75,14 +72,14 @@ export default function LiturgiaModelosPage() {
       </div>
 
       {loading ? (
-        <div className="text-center py-10">Carregando modelos...</div>
+        <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
       ) : modelos.length === 0 ? (
         <div className="text-center py-20 border rounded-lg bg-muted/20">
           <Calendar className="mx-auto h-12 w-12 text-muted-foreground/50 mb-4" />
           <h3 className="text-lg font-medium">Nenhum modelo encontrado</h3>
           <p className="text-muted-foreground mb-6">Crie um modelo para começar a agendar os cultos.</p>
           <Button asChild variant="outline">
-            <Link href="/liturgia/modelos/criar">Criar Primeiro Modelo</Link>
+            <Link href="/liturgia/modelos/criar">Criar primeiro modelo</Link>
           </Button>
         </div>
       ) : (
@@ -113,7 +110,7 @@ export default function LiturgiaModelosPage() {
                 </div>
               </CardContent>
               <CardFooter className="flex justify-between border-t pt-4">
-                 <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => handleDelete(modelo.id)}>
+                 <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => handleDelete(modelo)}>
                   <Trash2 className="h-4 w-4 mr-2" />
                   Apagar
                 </Button>

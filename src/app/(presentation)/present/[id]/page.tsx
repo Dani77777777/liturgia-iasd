@@ -1,269 +1,198 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { CSSProperties, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
-import { Evento, EscalaItem, Membro } from '@/types/database';
-import { Loader2, Music, User } from 'lucide-react';
+import { Loader2, Megaphone, Music, User } from 'lucide-react';
+import { EscalaItem, EventoCargo } from '@/types/database';
+import { nomesDoItem } from '@/lib/participantes';
 import { cn } from '@/lib/utils';
+import { formatarContagem, horaCurta, horaNoDia, parseDataEvento } from '@/lib/datas';
+import { indiceAtual, indiceSeguinte, isSeccao, nivelContagem, NivelContagem, segundosRestantes } from '@/lib/escala';
+import { useEvento } from '@/hooks/use-evento';
+import { CONFIG_PADRAO, useLiturgiaConfig } from '@/hooks/use-liturgia-config';
+
+const COR_CONTAGEM: Record<NivelContagem, string | null> = {
+  normal: null, // accent colour
+  aviso: '#f59e0b',
+  critico: '#ef4444',
+  excedido: '#ef4444',
+};
+
+/** People and music of an item — both can be present (e.g. "Erika" + the song she sings). */
+function Detalhe({ item, cargos, className }: { item: EscalaItem; cargos: EventoCargo[]; className?: string }) {
+  const nomes = nomesDoItem(item, cargos);
+  if (!item.musica && nomes.length === 0) return null;
+  return (
+    <div className={cn("flex flex-col items-center gap-1", className)}>
+      {nomes.length > 0 && (
+        <span className="inline-flex items-center gap-3"><User className="w-[0.8em] h-[0.8em] opacity-70 shrink-0" />{nomes.join(' · ')}</span>
+      )}
+      {item.musica && (
+        <span className="inline-flex items-center gap-3"><Music className="w-[0.8em] h-[0.8em] opacity-70 shrink-0" />{item.musica}</span>
+      )}
+    </div>
+  );
+}
 
 export default function PresentationPage() {
   const params = useParams();
-  const id = params?.id;
+  const id = params?.id as string | undefined;
 
-  const [loading, setLoading] = useState(true);
-  const [evento, setEvento] = useState<Evento | null>(null);
-  const [escala, setEscala] = useState<EscalaItem[]>([]);
-  const escalaRef = useRef<EscalaItem[]>([]);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const [membros, setMembros] = useState<Membro[]>([]);
+  const { evento, escala, cargos, loading } = useEvento(id);
+  const { config: configBD } = useLiturgiaConfig(evento?.igreja_id, { live: true });
+  const config = configBD ?? { ...CONFIG_PADRAO, igreja_id: 0 };
 
-  const [time, setTime] = useState('');
-  const [tempoRestante, setTempoRestante] = useState<number | null>(null); // seconds, can be negative
-
-  const calcularTempo = (escalaAtual: EscalaItem[]) => {
-    const activeItem = escalaAtual.find(i => i.status === 'atual');
-    if (!activeItem) {
-      setTempoRestante(null);
-      return;
-    }
-
-    const now = new Date();
-
-    if (activeItem.hora_fim_fixa) {
-      const [h, m] = activeItem.hora_fim_fixa.split(':').map(Number);
-      const fim = new Date(now);
-      fim.setHours(h, m, 0, 0);
-      setTempoRestante(Math.round((fim.getTime() - now.getTime()) / 1000));
-    } else if (activeItem.duracao && activeItem.hora_inicio) {
-      const totalMs = activeItem.duracao * 60000;
-      const fim = new Date(new Date(activeItem.hora_inicio).getTime() + totalMs);
-      setTempoRestante(Math.round((fim.getTime() - now.getTime()) / 1000));
-    } else {
-      setTempoRestante(null);
-    }
-  };
-
-  const fetchData = async () => {
-    try {
-      const { data: eventData, error: eventError } = await supabase
-        .from('dbEventos')
-        .select('*')
-        .eq('id', id)
-        .single();
-      if (eventError) throw eventError;
-      setEvento(eventData);
-
-      const { data: itemsData, error: itemsError } = await supabase
-        .from('dbEscalas')
-        .select(`*, membro:pessoa_id(id, nome), substituto:substituto_id(id, nome)`)
-        .eq('evento_id', id)
-        .order('ordem');
-      if (itemsError) throw itemsError;
-      setEscala(itemsData || []);
-      escalaRef.current = itemsData || [];
-
-      const { data: membrosData } = await supabase.from('dbMembros').select('id, nome');
-      setMembros(membrosData || []);
-
-    } catch (error) {
-      console.error('Error fetching data:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const [agora, setAgora] = useState(() => new Date());
   useEffect(() => {
-    const tick = () => {
-      setTime(new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-      calcularTempo(escalaRef.current);
-    };
-    tick();
-    const timer = setInterval(tick, 1000);
+    const timer = setInterval(() => setAgora(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    if (!id) return;
-    fetchData();
+  const tema = {
+    '--proj-fundo': config.cor_fundo,
+    '--proj-texto': config.cor_texto,
+    '--proj-destaque': config.cor_destaque,
+    backgroundColor: 'var(--proj-fundo)',
+    color: 'var(--proj-texto)',
+  } as CSSProperties;
 
-    const channel = supabase
-      .channel(`realtime:evento:${id}`)
-      .on('postgres_changes', {
-        event: '*',
-        schema: 'public',
-        table: 'dbEscalas',
-        filter: `evento_id=eq.${id}`,
-      }, () => {
-        fetchData();
-      })
-      .subscribe();
+  if (loading && !evento) return <div className="flex h-screen w-screen items-center justify-center bg-black text-white"><Loader2 className="animate-spin h-10 w-10" /></div>;
+  if (!evento) return <div className="flex h-screen w-screen items-center justify-center bg-black text-white text-2xl">Evento não encontrado</div>;
 
-    return () => { supabase.removeChannel(channel); };
-  }, [id]);
+  const relogio = agora.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const activeIndex = indiceAtual(escala);
+  const item = activeIndex !== -1 ? escala[activeIndex] : null;
+  const seguinteIdx = indiceSeguinte(escala, activeIndex);
+  const seguinte = seguinteIdx !== -1 ? escala[seguinteIdx] : null;
+  const terminado = !item && escala.some(i => i.status === 'concluido');
 
-  if (loading) return <div className="flex h-screen w-screen items-center justify-center bg-black text-white"><Loader2 className="animate-spin h-10 w-10 text-primary" /></div>;
-  if (!evento) return <div className="p-10 text-center text-white">Evento não encontrado</div>;
+  const restante = segundosRestantes(item ?? undefined, agora);
+  const corContagem = restante !== null ? (COR_CONTAGEM[nivelContagem(restante)] ?? 'var(--proj-destaque)') : undefined;
 
-  const formatarContagem = (segundos: number) => {
-    const abs = Math.abs(segundos);
-    const m = Math.floor(abs / 60).toString().padStart(2, '0');
-    const s = (abs % 60).toString().padStart(2, '0');
-    return segundos < 0 ? `+${m}:${s}` : `${m}:${s}`;
-  };
+  // Countdown to the start of the service (needs the event time).
+  const inicioCulto = evento.hora ? horaNoDia(evento.hora, parseDataEvento(evento.data)) : null;
+  const faltaParaInicio = inicioCulto ? Math.round((inicioCulto.getTime() - agora.getTime()) / 1000) : null;
+  const mostrarContagemInicio = !item && !terminado && faltaParaInicio !== null && faltaParaInicio > 0 && faltaParaInicio < 6 * 3600;
 
-  const getContagemClasses = (restante: number): string => {
-    if (restante < 0) return 'text-red-500 animate-pulse'; // passou → vermelho a piscar
-    if (restante <= 60) return 'text-red-500';             // falta ≤ 1 min → vermelho
-    if (restante <= 600) return 'text-amber-500';          // falta ≤ 10 min → laranja
-    return 'text-blue-400';                                // normal
-  };
-
-  const activeIndex = escala.findIndex(i => i.status === 'atual');
+  const proximosItens = escala.filter(i => !isSeccao(i)).slice(0, 3);
 
   return (
-    <div className="h-full flex flex-col items-center justify-center p-8 text-center space-y-8 animate-in fade-in duration-500 relative">
+    <div className={cn("h-screen w-screen overflow-hidden relative flex flex-col items-center justify-center p-8 text-center animate-in fade-in duration-500", evento.mensagem_projecao && "pt-[32vh]")} style={tema}>
 
-      {/* Welcome screen — nothing active */}
-      {activeIndex === -1 && (
-        <div className="space-y-6">
-          <h1 className="text-6xl font-black tracking-tighter text-white/90">{evento.titulo}</h1>
-          <div className="text-8xl font-black font-mono tracking-widest text-white mb-8">
-            {time}
-          </div>
-          <p className="text-2xl text-white/60 uppercase tracking-widest">Aguardando início...</p>
-          <div className="mt-12 text-left max-w-2xl mx-auto space-y-4 opacity-50">
-            {escala.slice(0, 3).map((item, i) => (
-              <div key={item.id} className="flex items-center gap-4 text-xl">
-                <span className="font-bold text-primary">{i + 1}.</span> {item.titulo}
+      {config.logo_url && (item || terminado) && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={config.logo_url} alt="" className="absolute top-8 left-10 h-16 w-auto object-contain opacity-90" />
+      )}
+
+      {/* Waiting / finished screen */}
+      {!item && (
+        <div className="space-y-8 flex flex-col items-center">
+          {config.logo_url && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={config.logo_url} alt="" className="h-40 w-auto object-contain" />
+          )}
+          <h1 className="text-6xl font-black tracking-tighter opacity-90">{evento.titulo}</h1>
+
+          {mostrarContagemInicio ? (
+            <div className="space-y-2">
+              <p className="text-2xl uppercase tracking-widest opacity-60">O culto começa em</p>
+              <div className="text-9xl font-black font-mono tracking-widest" style={{ color: 'var(--proj-destaque)' }}>
+                {formatarContagem(faltaParaInicio!)}
               </div>
-            ))}
-            <div className="text-sm italic">...</div>
-          </div>
+            </div>
+          ) : config.mostrar_relogio && (
+            <div className="text-8xl font-black font-mono tracking-widest">{relogio}</div>
+          )}
+
+          {config.mensagem_espera && !terminado && (
+            <p className="text-3xl max-w-4xl opacity-80 whitespace-pre-line">{config.mensagem_espera}</p>
+          )}
+
+          {terminado ? (
+            <p className="text-2xl uppercase tracking-widest opacity-60">Culto terminado</p>
+          ) : !config.mensagem_espera && (
+            <>
+              <p className="text-2xl uppercase tracking-widest opacity-60">A aguardar início...</p>
+              <div className="mt-8 text-left max-w-2xl mx-auto space-y-4 opacity-50">
+                {proximosItens.map((i, n) => (
+                  <div key={i.id} className="flex items-center gap-4 text-xl">
+                    <span className="font-bold" style={{ color: 'var(--proj-destaque)' }}>{n + 1}.</span> {i.titulo}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
 
-      {/* Active Item View */}
-      {activeIndex !== -1 && (
-        <>
-          <div className="flex-1 flex flex-col justify-center items-center w-full max-w-5xl">
-            <div className="transform scale-110 transition-all duration-500 space-y-6 flex flex-col items-center">
-
-              {/* Current clock — smaller when countdown is active */}
-              <div className={cn(
-                "font-black font-mono tracking-widest text-white/50",
-                tempoRestante !== null ? "text-4xl" : "text-7xl"
-              )}>
-                {time}
-              </div>
-
-              {/* Countdown — bigger than clock */}
-              {tempoRestante !== null && (
-                <div className={cn(
-                  "text-7xl font-black font-mono tracking-widest",
-                  getContagemClasses(tempoRestante)
-                )}>
-                  {formatarContagem(tempoRestante)}
-                </div>
-              )}
-
-              <div className="inline-flex items-center gap-3 px-4 py-1 rounded-full bg-primary/20 text-primary border border-primary/50 text-sm font-bold tracking-wider uppercase">
-                {escala[activeIndex].tipo === 'seccao' ? 'Secção' : 'Agora'}
-              </div>
-
-              <h1 className={cn(
-                "font-black tracking-tight text-white",
-                escala[activeIndex].tipo === 'seccao' ? "text-7xl md:text-9xl text-yellow-500" : "text-6xl md:text-8xl"
-              )}>
-                {escala[activeIndex].titulo}
-              </h1>
-
-              {/* Details */}
-              <div className="space-y-4 mt-8 w-full">
-                {escala[activeIndex].tipo === 'musica' && (
-                  <div className="flex flex-col items-center gap-2">
-                    <Music className="w-12 h-12 text-blue-400" />
-                    <span className="text-4xl md:text-5xl font-light text-blue-300">
-                      {escala[activeIndex].musica || "---"}
-                    </span>
-                  </div>
-                )}
-
-                {escala[activeIndex].tipo === 'responsabilidade' && (
-                  <div className="flex flex-col items-center gap-2">
-                    <User className="w-12 h-12 text-green-400" />
-                    <span className="text-4xl md:text-5xl font-light text-green-300">
-                      {escala[activeIndex].substituto_id
-                        ? escala[activeIndex].substituto?.nome
-                        : (escala[activeIndex].membro?.nome || escala[activeIndex].pessoa_nome || "---")}
-                    </span>
-                  </div>
-                )}
-
-                {escala[activeIndex].observacoes && (
-                  <div className="mt-8 p-6 bg-white/5 rounded-xl border border-white/10 max-w-3xl mx-auto">
-                    <p className="text-2xl md:text-3xl italic text-white/80">
-                      "{escala[activeIndex].observacoes}"
-                    </p>
-                  </div>
-                )}
-
-                {/* Start / End times — below details */}
-                {(() => {
-                  const item = escala[activeIndex];
-                  const inicio = item.hora_inicio
-                    ? new Date(item.hora_inicio).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
-                    : null;
-                  let fim: string | null = null;
-                  if (item.hora_fim_fixa) {
-                    fim = item.hora_fim_fixa.slice(0, 5);
-                  } else if (item.duracao && item.hora_inicio) {
-                    const fimDate = new Date(new Date(item.hora_inicio).getTime() + item.duracao * 60000);
-                    fim = fimDate.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
-                  }
-                  const duracao = item.duracao ? `${item.duracao} min` : null;
-                  if (!inicio && !fim && !duracao) return null;
-                  const fimColor = tempoRestante !== null
-                    ? getContagemClasses(tempoRestante)
-                    : (item.hora_fim_fixa ? "text-amber-400/80" : "text-white/40");
-                  return (
-                    <div className="flex items-center justify-center gap-6 text-white/50 text-2xl font-mono mt-4">
-                      {inicio && <span>▶ {inicio}</span>}
-                      {fim && (
-                        <span className={cn("font-bold", fimColor)}>
-                          ■ {fim}{item.hora_fim_fixa ? "" : " ~"}
-                        </span>
-                      )}
-                      {!fim && duracao && <span>⏱ {duracao}</span>}
-                    </div>
-                  );
-                })()}
-              </div>
-            </div>
-          </div>
-
-          {/* Next Up Preview */}
-          {escala[activeIndex + 1] && (
-            <div className="absolute bottom-10 right-10 text-right opacity-60">
-              <p className="text-sm uppercase tracking-widest text-white/50 mb-1">A Seguir</p>
-              <div className="text-xl md:text-2xl font-bold flex items-center justify-end gap-2 text-white">
-                {escala[activeIndex + 1].titulo}
-              </div>
-              {escala[activeIndex + 1].tipo === 'musica' && (
-                <div className="text-blue-300 text-lg">{escala[activeIndex + 1].musica}</div>
-              )}
-              {escala[activeIndex + 1].tipo === 'responsabilidade' && (
-                <div className="text-green-300 text-lg">
-                  {escala[activeIndex + 1].substituto_id
-                    ? escala[activeIndex + 1].substituto?.nome
-                    : (escala[activeIndex + 1].membro?.nome || escala[activeIndex + 1].pessoa_nome)}
-                </div>
-              )}
+      {/* Active item */}
+      {item && (
+        <div className="flex-1 flex flex-col justify-center items-center w-full max-w-6xl space-y-6">
+          {config.mostrar_relogio && (
+            <div className={cn("font-black font-mono tracking-widest opacity-50", restante !== null ? "text-4xl" : "text-7xl")}>
+              {relogio}
             </div>
           )}
-        </>
+
+          {restante !== null && (
+            <div className={cn("text-8xl font-black font-mono tracking-widest", restante < 0 && "animate-pulse")} style={{ color: corContagem }}>
+              {formatarContagem(restante)}
+            </div>
+          )}
+
+          <div
+            className="inline-flex items-center gap-3 px-4 py-1 rounded-full border text-sm font-bold tracking-wider uppercase"
+            style={{ color: 'var(--proj-destaque)', borderColor: 'var(--proj-destaque)' }}
+          >
+            Agora
+          </div>
+
+          <h1 className="font-black tracking-tight text-6xl md:text-8xl leading-tight">{item.titulo}</h1>
+
+          <Detalhe item={item} cargos={cargos} className="text-4xl md:text-5xl font-light opacity-85" />
+
+          {item.observacoes && (
+            <div className="mt-4 p-6 rounded-xl border max-w-3xl" style={{ borderColor: 'color-mix(in srgb, var(--proj-texto) 15%, transparent)', backgroundColor: 'color-mix(in srgb, var(--proj-texto) 5%, transparent)' }}>
+              <p className="text-2xl md:text-3xl italic opacity-80">&ldquo;{item.observacoes}&rdquo;</p>
+            </div>
+          )}
+
+          {(item.hora_inicio || item.hora_fim_fixa || item.duracao) && (
+            <div className="flex items-center justify-center gap-6 text-2xl font-mono mt-2 opacity-60">
+              {item.hora_inicio && <span>▶ {horaCurta(item.hora_inicio)}</span>}
+              {item.hora_fim_fixa ? (
+                <span className="font-bold" style={{ color: corContagem }}>■ {item.hora_fim_fixa.slice(0, 5)}</span>
+              ) : item.duracao && item.hora_inicio ? (
+                <span className="font-bold" style={{ color: corContagem }}>■ {horaCurta(new Date(new Date(item.hora_inicio).getTime() + item.duracao * 60000))} ~</span>
+              ) : item.duracao ? (
+                <span>⏱ {item.duracao} min</span>
+              ) : null}
+            </div>
+          )}
+        </div>
       )}
 
+      {/* Next up */}
+      {item && seguinte && config.mostrar_seguinte && (
+        <div className="absolute bottom-10 right-10 text-right opacity-60 max-w-md">
+          <p className="text-sm uppercase tracking-widest opacity-70 mb-1">A seguir</p>
+          <div className="text-xl md:text-2xl font-bold">{seguinte.titulo}</div>
+          <Detalhe item={seguinte} cargos={cargos} className="text-lg items-end" />
+        </div>
+      )}
+
+      {/* Message from the sound desk to the platform — flashes, then stays; keeps the countdown visible */}
+      {evento.mensagem_projecao && (
+        <div
+          key={evento.mensagem_projecao}
+          className="alerta-tribuna absolute top-0 inset-x-0 z-10 min-h-[30vh] flex items-center justify-center gap-6 px-12 py-8 bg-amber-400 text-black shadow-2xl"
+        >
+          <Megaphone className="h-20 w-20 shrink-0" />
+          <p className="text-6xl md:text-8xl font-black leading-tight whitespace-pre-line text-left">
+            {evento.mensagem_projecao}
+          </p>
+        </div>
+      )}
     </div>
   );
 }
