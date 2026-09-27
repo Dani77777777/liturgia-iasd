@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Evento, EscalaItem, EventoCargo } from '@/types/database';
 
@@ -27,11 +27,25 @@ export function useEvento(id: string | number | undefined) {
         else if (error.code === 'PGRST116') setEvento(null); // no such event (keep old data on network errors)
     }, [id]);
 
+    // Local changes shown before Supabase confirms them (see `envio`). While any is
+    // pending, or if one happened during a fetch, fetched schedules are stale and dropped.
+    const versaoLocal = useRef(0);
+    const emEnvio = useRef(0);
+
     const fetchEscala = useCallback(async () => {
         if (!id) return;
+        const versao = versaoLocal.current;
         const { data, error } = await supabase.from('dbEscalas').select(SELECT_ESCALA).eq('evento_id', id).order('ordem');
+        if (versao !== versaoLocal.current || emEnvio.current > 0) return;
         if (!error && data) setEscala(data);
     }, [id]);
+
+    const envio = useMemo(() => ({
+        /** Call right after an optimistic setEscala, before sending it. */
+        iniciar: () => { versaoLocal.current++; emEnvio.current++; },
+        /** Call when Supabase answered; returns true when nothing else is pending. */
+        terminar: () => { emEnvio.current = Math.max(0, emEnvio.current - 1); return emEnvio.current === 0; },
+    }), []);
 
     const fetchCargos = useCallback(async () => {
         if (!id) return;
@@ -101,5 +115,5 @@ export function useEvento(id: string | number | undefined) {
         };
     }, [id]);
 
-    return { evento, escala, cargos, loading, setEvento, setEscala, setCargos, refetch, fetchEscala, fetchCargos };
+    return { evento, escala, cargos, loading, setEvento, setEscala, setCargos, refetch, fetchEscala, fetchCargos, envio };
 }

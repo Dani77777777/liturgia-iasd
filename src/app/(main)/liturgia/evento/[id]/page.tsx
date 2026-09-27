@@ -36,7 +36,7 @@ export default function EventoViewPage() {
   const id = params?.id as string | undefined;
   const confirmar = useConfirmar();
 
-  const { evento, escala, cargos, loading, setEvento, setEscala, fetchEscala, fetchCargos } = useEvento(id);
+  const { evento, escala, cargos, loading, setEvento, setEscala, fetchEscala, fetchCargos, envio } = useEvento(id);
   const membros = useMembros(evento?.igreja_id);
 
   const [isShareOpen, setIsShareOpen] = useState(false);
@@ -60,27 +60,36 @@ export default function EventoViewPage() {
 
   // --- Timeline control ---
 
-  const handleSetCurrent = async (itemId: number | null) => {
-    if (!evento || aMudar) return;
+  // Presses are sent one after another, in order; none is ignored while an earlier one is saving.
+  const filaEnvio = useRef<Promise<void>>(Promise.resolve());
+
+  const handleSetCurrent = (itemId: number | null) => {
+    if (!evento) return;
+    const eventoId = evento.id;
     const now = new Date().toISOString();
 
-    // Optimistic update so the operator sees it instantly
+    // Show it instantly; the next press is worked out from this new state
     setEscala(prev => prev.map(item => ({
       ...item,
       status: item.id === itemId ? 'atual' : (item.status === 'atual' ? 'concluido' : item.status),
       hora_inicio: item.id === itemId ? now : item.hora_inicio,
     })));
-
+    envio.iniciar();
     setAMudar(true);
-    try {
-      await definirItemAtual(evento.id, itemId);
-    } catch (e) {
-      console.error(e);
-      toast.error('Não foi possível mudar de item. Verifique a ligação à internet.');
-    } finally {
-      await fetchEscala();
-      setAMudar(false);
-    }
+
+    filaEnvio.current = filaEnvio.current.then(async () => {
+      try {
+        await definirItemAtual(eventoId, itemId);
+      } catch (e) {
+        console.error(e);
+        toast.error('Não foi possível mudar de item. Verifique a ligação à internet.');
+      }
+      // Once everything is sent, confirm against the database (also undoes a failed change)
+      if (envio.terminar()) {
+        await fetchEscala();
+        setAMudar(false);
+      }
+    });
   };
 
   const handleReset = async () => {
@@ -405,13 +414,12 @@ export default function EventoViewPage() {
 
                 <div className="flex flex-col gap-2">
                   {item.status === 'atual' ? (
-                    <Button size="sm" variant="destructive" disabled={aMudar} onClick={() => handleSetCurrent(null)}>
+                    <Button size="sm" variant="destructive" onClick={() => handleSetCurrent(null)}>
                       <StopCircle className="w-4 h-4 mr-2" /> Parar
                     </Button>
                   ) : (
                     <Button
                       size="sm"
-                      disabled={aMudar}
                       variant={item.status === 'concluido' ? "ghost" : "secondary"}
                       onClick={() => handleSetCurrent(item.id)}
                     >
@@ -437,14 +445,15 @@ export default function EventoViewPage() {
 
       {/* Footer Navigation */}
       <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur border-t shadow-lg flex justify-center items-center gap-4 z-50">
-        <Button size="lg" variant="secondary" onClick={handlePrevious} disabled={aMudar || indiceAtual(escala) === -1} className="w-36 md:w-40 shadow-sm border">
+        <Button size="lg" variant="secondary" onClick={handlePrevious} disabled={indiceAtual(escala) === -1} className="w-36 md:w-40 shadow-sm border">
           <ChevronUp className="w-5 h-5 mr-2" /> Anterior
         </Button>
 
         <div className="h-8 w-[1px] bg-border mx-2" />
 
-        <Button size="lg" variant="default" onClick={handleNext} disabled={aMudar || escala.length === 0} className="w-36 md:w-40 shadow-md bg-blue-600 hover:bg-blue-700 text-white">
-          {aMudar ? <Loader2 className="w-5 h-5 animate-spin" /> : <>Próximo <ChevronDown className="w-5 h-5 ml-2" /></>}
+        <Button size="lg" variant="default" onClick={handleNext} disabled={escala.length === 0} className="w-36 md:w-40 shadow-md bg-blue-600 hover:bg-blue-700 text-white relative">
+          Próximo <ChevronDown className="w-5 h-5 ml-2" />
+          {aMudar && <Loader2 className="w-3 h-3 animate-spin absolute top-1 right-1 opacity-70" aria-label="A guardar" />}
         </Button>
       </div>
 
