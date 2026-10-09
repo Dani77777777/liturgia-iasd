@@ -1,7 +1,8 @@
-import { format } from 'date-fns';
+import { format, type Locale } from 'date-fns';
 import { pt } from 'date-fns/locale';
 
-export const LOCALE = pt;
+/** Portuguese, but with weeks running Sunday → Saturday so the Sabbath closes the week. */
+export const LOCALE: Locale = { ...pt, options: { ...pt.options, weekStartsOn: 0 } };
 
 /**
  * dbEventos.data is stored as a timestamptz at 00:00 UTC. Parsing it with

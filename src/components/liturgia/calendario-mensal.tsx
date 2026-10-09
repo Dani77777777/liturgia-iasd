@@ -10,15 +10,15 @@ import { dataParaBD, LOCALE, parseDataEvento } from '@/lib/datas';
 import { pendencias } from '@/lib/participantes';
 import { cn } from '@/lib/utils';
 
-const DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
 /** Month grid: each service coloured green when complete, amber when something is missing. */
 export function CalendarioMensal({ igrejaId }: { igrejaId: number }) {
     const [mes, setMes] = useState(() => startOfMonth(new Date()));
     const [resultado, setResultado] = useState<{ chave: string; cultos: CultoCompleto[] } | null>(null);
 
-    const inicio = startOfWeek(startOfMonth(mes), { weekStartsOn: 1 });
-    const fim = endOfWeek(endOfMonth(mes), { weekStartsOn: 1 });
+    const inicio = startOfWeek(startOfMonth(mes), { weekStartsOn: 0 });
+    const fim = endOfWeek(endOfMonth(mes), { weekStartsOn: 0 });
     const chave = `${igrejaId}-${dataParaBD(mes)}`;
 
     useEffect(() => {
