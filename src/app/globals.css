@@ -133,3 +133,11 @@
 .alerta-tribuna {
   animation: alerta-tribuna 0.8s ease-in-out 6;
 }
+
+/* A message too long for one line scrolls like a bus destination sign (the strip holds two copies). */
+@keyframes letreiro {
+  to { transform: translateX(-50%); }
+}
+.letreiro {
+  animation: letreiro linear infinite;
+}

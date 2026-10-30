@@ -1,6 +1,6 @@
 'use client';
 
-import { CSSProperties, useEffect, useState } from 'react';
+import { CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Loader2, Megaphone, Music, User } from 'lucide-react';
 import { EscalaItem, EventoCargo } from '@/types/database';
@@ -30,6 +30,40 @@ function Detalhe({ item, cargos, className }: { item: EscalaItem; cargos: Evento
       {item.musica && (
         <span className="inline-flex items-center gap-3"><Music className="w-[0.8em] h-[0.8em] opacity-70 shrink-0" />{item.musica}</span>
       )}
+    </div>
+  );
+}
+
+const VELOCIDADE_LETREIRO = 4; // em per second
+const ESPACO_LETREIRO = 3; // em between the end of the message and its repeat
+
+/** One line; if it doesn't fit, it scrolls in a loop like a bus destination sign. */
+function Letreiro({ texto, className }: { texto: string; className?: string }) {
+  const linha = texto.split('\n').map(s => s.trim()).filter(Boolean).join(' · ');
+  const caixa = useRef<HTMLDivElement>(null);
+  const medida = useRef<HTMLSpanElement>(null);
+  const [duracao, setDuracao] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    const medir = () => {
+      if (!caixa.current || !medida.current) return;
+      const largura = medida.current.offsetWidth;
+      const fonte = parseFloat(getComputedStyle(medida.current).fontSize);
+      setDuracao(largura > caixa.current.clientWidth + 1 ? (largura + ESPACO_LETREIRO * fonte) / (VELOCIDADE_LETREIRO * fonte) : null);
+    };
+    medir();
+    const obs = new ResizeObserver(medir);
+    obs.observe(caixa.current!);
+    obs.observe(medida.current!);
+    return () => obs.disconnect();
+  }, [linha]);
+
+  return (
+    <div ref={caixa} className={cn("min-w-0 overflow-hidden", className)}>
+      <div className={cn("flex w-max", duracao && "letreiro")} style={duracao ? { animationDuration: `${duracao}s` } : undefined}>
+        <span ref={medida} className="whitespace-nowrap" style={duracao ? { marginRight: `${ESPACO_LETREIRO}em` } : undefined}>{linha}</span>
+        {duracao && <span aria-hidden className="whitespace-nowrap" style={{ marginRight: `${ESPACO_LETREIRO}em` }}>{linha}</span>}
+      </div>
     </div>
   );
 }
@@ -188,9 +222,7 @@ export default function PresentationPage() {
           className="alerta-tribuna absolute top-0 inset-x-0 z-10 min-h-[30vh] flex items-center justify-center gap-6 px-12 py-8 bg-amber-400 text-black shadow-2xl"
         >
           <Megaphone className="h-20 w-20 shrink-0" />
-          <p className="text-6xl md:text-8xl font-black leading-tight whitespace-pre-line text-left">
-            {evento.mensagem_projecao}
-          </p>
+          <Letreiro texto={evento.mensagem_projecao} className="text-6xl md:text-8xl font-black leading-tight" />
         </div>
       )}
     </div>
