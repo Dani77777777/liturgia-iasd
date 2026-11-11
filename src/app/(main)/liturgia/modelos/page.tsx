@@ -45,6 +45,26 @@ export default function LiturgiaModelosPage() {
     });
     if (!ok) return;
 
+    // Os programas guardam o modelo de origem (dbEventos.modelo_id). Soltamo-los
+    // primeiro para que a chave estrangeira não bloqueie o apagar; os programas
+    // ficam intactos, só deixam de apontar para o modelo.
+    const { error: eventosError } = await supabase
+      .from('dbEventos')
+      .update({ modelo_id: null })
+      .eq('modelo_id', modelo.id);
+    if (eventosError) {
+      console.error('Error detaching events from model:', eventosError);
+      toast.error('Erro ao apagar o modelo.');
+      return;
+    }
+
+    const { error: cargosError } = await supabase.from('dbModeloCargos').delete().eq('modelo_id', modelo.id);
+    if (cargosError) {
+      console.error('Error deleting model roles:', cargosError);
+      toast.error('Erro ao apagar o modelo.');
+      return;
+    }
+
     const { error } = await supabase.from('dbLiturgiaModelos').delete().eq('id', modelo.id);
     if (error) {
       console.error('Error deleting model:', error);
