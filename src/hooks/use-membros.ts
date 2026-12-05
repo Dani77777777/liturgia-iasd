@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { MembroResumo } from '@/types/database';
 
-/** Members of one church, sorted by name. */
-export function useMembros(igrejaId: number | null | undefined) {
+/** Members of one church, sorted by name. Bump `versao` to fetch them again. */
+export function useMembros(igrejaId: number | null | undefined, versao = 0) {
     const [resultado, setResultado] = useState<{ igrejaId: number; membros: MembroResumo[] } | null>(null);
 
     useEffect(() => {
@@ -19,7 +19,7 @@ export function useMembros(igrejaId: number | null | undefined) {
                 const membros = (data || []).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
                 setResultado({ igrejaId, membros });
             });
-    }, [igrejaId]);
+    }, [igrejaId, versao]);
 
     // Never show another church's members while the new list loads.
     return resultado && resultado.igrejaId === igrejaId ? resultado.membros : [];
