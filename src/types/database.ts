@@ -63,6 +63,16 @@ export interface Membro {
     id_igreja?: number | null;
 }
 
+/**
+ * Nickname shown on the OBS name card instead of the full name
+ * (table dbLiturgiaAlcunhas, 2026-12-05 migration). dbMembros is shared with
+ * another program, so the full name there is never changed.
+ */
+export interface AlcunhaMembro {
+    membro_id: number;
+    alcunha: string;
+}
+
 /** Only the fields we select when joining a member. */
 export type MembroResumo = Pick<Membro, 'id' | 'nome'>;
 

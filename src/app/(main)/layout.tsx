@@ -9,6 +9,7 @@ const LINKS = [
     { href: '/liturgia/agenda', label: 'Agenda' },
     { href: '/liturgia/modelos', label: 'Modelos' },
     { href: '/configuracoes/funcoes', label: 'Funções' },
+    { href: '/configuracoes/membros', label: 'Membros' },
     { href: '/configuracoes/projecao', label: 'Projeção' },
 ];
 

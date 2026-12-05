@@ -19,7 +19,9 @@ Variáveis em `.env.local`: `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_A
 
 As alterações ao esquema estão em `supabase/migrations/`. Executar cada ficheiro uma vez no Supabase (SQL Editor).
 O site funciona sem elas, mas algumas funcionalidades (hora do culto, mensagem na projeção, aparência da projeção,
-mudança de item atómica, várias pessoas por item) só ficam ativas depois de executar, por ordem, `20260927_melhorias_liturgia.sql` e `20260928_participantes.sql`.
+mudança de item atómica, várias pessoas por item, alcunhas) só ficam ativas depois de executar, por ordem, `20260927_melhorias_liturgia.sql`, `20260928_participantes.sql`, `20261111_apagar_modelos.sql` e `20261205_alcunhas.sql`.
+
+A tabela `dbMembros` é partilhada com outro programa (Comissão de Nomeações): a liturgia só a lê. As alcunhas ficam em `dbLiturgiaAlcunhas`.
 
 ## Páginas
 
@@ -30,6 +32,7 @@ mudança de item atómica, várias pessoas por item) só ficam ativas depois de 
 | `/liturgia/evento/[id]/editar` | Editar título/data/hora, itens (arrastar para reordenar) e equipa |
 | `/liturgia/modelos` | Modelos de liturgia |
 | `/configuracoes/funcoes` | Funções/cargos |
+| `/configuracoes/membros` | Alcunhas dos membros para o cartão do OBS (o nome completo não muda) |
 | `/configuracoes/projecao` | Cores, logótipo e conteúdo do ecrã de projeção |
 | `/present/[id]` | Ecrã de projeção |
 | `/share/[id]` | Página pública (QR code) que acompanha o culto em tempo real |
