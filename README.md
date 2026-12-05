@@ -14,6 +14,13 @@ bun run build
 ```
 
 Variáveis em `.env.local`: `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+Opcional: `NEXT_PUBLIC_EDITAR_MEMBROS=true` para gerir os membros na página Membros (só em instalações novas).
+
+## Outras igrejas
+
+Cada nova igreja tem o seu Supabase e o seu site na Vercel, a partir deste mesmo repositório.
+Guia passo a passo: [NOVA-IGREJA.md](NOVA-IGREJA.md). Script da base de dados: [`supabase/instalacao-nova.sql`](supabase/instalacao-nova.sql).
+A app para Windows liga-se a qualquer instalação através de `/api/ligacao` (Definições › Igreja / site).
 
 ## Base de dados
 
@@ -32,7 +39,8 @@ A tabela `dbMembros` é partilhada com outro programa (Comissão de Nomeações)
 | `/liturgia/evento/[id]/editar` | Editar título/data/hora, itens (arrastar para reordenar) e equipa |
 | `/liturgia/modelos` | Modelos de liturgia |
 | `/configuracoes/funcoes` | Funções/cargos |
-| `/configuracoes/membros` | Alcunhas dos membros para o cartão do OBS (o nome completo não muda) |
+| `/configuracoes/membros` | Alcunhas para o cartão do OBS; em instalações novas também acrescentar/editar/apagar membros |
+| `/api/ligacao` | Diz à app para Windows qual é o Supabase deste site (valores públicos) |
 | `/configuracoes/projecao` | Cores, logótipo e conteúdo do ecrã de projeção |
 | `/present/[id]` | Ecrã de projeção |
 | `/share/[id]` | Página pública (QR code) que acompanha o culto em tempo real |
