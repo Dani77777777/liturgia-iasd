@@ -6,13 +6,13 @@ Guia para pôr a plataforma a funcionar noutra igreja (ou num grupo de igrejas v
 
 - O Supabase original fica **só com Abrantes, Tomar e Entroncamento**. Não se acrescentam lá mais igrejas, para não passar os limites do plano gratuito.
 - Cada nova igreja (ou grupo de igrejas) tem **o seu próprio Supabase** e **o seu próprio site** na Vercel. O código é o mesmo: todos os sites são publicados a partir do mesmo repositório do GitHub, por isso uma correção chega a todas as igrejas de uma vez.
-- A **app para Windows é a mesma** para todas as igrejas (o mesmo instalador e as mesmas atualizações automáticas). Em cada computador escreve-se uma vez o endereço do site da igreja, em Definições.
+- A **app (Windows ou Mac) é a mesma** para todas as igrejas (os mesmos instaladores e atualizações). Em cada computador escreve-se uma vez o endereço do site da igreja, em Definições.
 - Na instalação original os membros vêm da Comissão de Nomeações. Numa instalação nova não há esse programa, por isso os membros são acrescentados no próprio site, na página **Membros**.
 
 ```
 Original:   liturgia-iasd.vercel.app      →  Supabase original  (Abrantes, Tomar, Entroncamento)
 Nova:       liturgia-<igreja>.vercel.app  →  Supabase novo      (igreja nova)
-App Windows: a mesma para todos; em Definições › Igreja / site escolhe-se o site
+App (Windows/Mac): a mesma para todos; em Definições › Igreja / site escolhe-se o site
 ```
 
 ## O que é preciso
@@ -97,10 +97,12 @@ Abrir `https://liturgia-<igreja>.vercel.app` e, com a igreja certa escolhida no 
 4. **Modelos:** criar o modelo do culto (itens, durações, funções).
 5. **Agenda:** agendar o primeiro culto a partir do modelo e preencher a escala.
 
-## 7. App para Windows (nos computadores do som/projeção)
+## 7. App para Windows ou Mac (nos computadores do som/projeção)
 
-1. Instalar o `LiturgiaIASD-Setup.exe` da [última versão](https://github.com/Dani77777777/liturgia-iasd-desktop/releases/latest) (1.8.0 ou mais recente).
-2. Na app: **Ficheiro › Definições… › Igreja / site** › escrever `liturgia-<igreja>.vercel.app` › **Ligar**. A app confirma que o site é a Liturgia IASD, apaga a cópia offline da outra instalação e reinicia.
+1. Instalar a partir da [última versão](https://github.com/Dani77777777/liturgia-iasd-desktop/releases/latest):
+   - **Windows:** `LiturgiaIASD-Setup.exe` (1.8.0 ou mais recente).
+   - **Mac:** `LiturgiaIASD-mac-arm64.dmg` (chip Apple: M1, M2…) ou `LiturgiaIASD-mac-x64.dmg` (Intel), 1.9.0 ou mais recente. Arrastar para Aplicações; na primeira vez autorizar em **Definições do Sistema › Privacidade e Segurança › Abrir mesmo assim**. No Mac as atualizações não são automáticas: a app avisa quando há versão nova.
+2. Na app: **Ficheiro › Definições… › Igreja / site** (no Mac também em **Liturgia IASD › Definições…**) › escrever `liturgia-<igreja>.vercel.app` › **Ligar**. A app confirma que o site é a Liturgia IASD, apaga a cópia offline da outra instalação e reinicia.
 3. No painel, escolher a igreja no topo. Fica guardada para o modo offline.
 4. Em Definições › **Modo offline** › **Sincronizar agora**, para ficar com uma cópia caso a internet falhe no culto.
 5. Restantes definições como em qualquer igreja: pasta dos cultos e modelo do PowerPoint, ecrã da projeção, LouvorJA e cartão do OBS/Streamlabs (ver o README da app).
