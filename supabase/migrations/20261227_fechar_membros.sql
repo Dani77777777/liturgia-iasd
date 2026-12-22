@@ -10,10 +10,6 @@
 -- dbMembros: escrevem administradores e editores da igreja.
 -- dbIgrejas: só o administrador muda a sua. Criar e apagar igrejas é no painel.
 -- A leitura continua aberta, porque a app de computador precisa dela.
---
--- Prepara também a página Membros do site: a nacionalidade deixa de ser
--- obrigatória (o site não a pede) e passa a dar para apagar quem já esteve
--- escalado; o lugar fica vazio nesses cultos. Reabrir não desfaz esta parte.
 -- =====================================================================
 
 begin;
@@ -49,29 +45,6 @@ create policy "liturgia_apagar" on public."dbMembros" for delete to authenticate
 grant update on public."dbIgrejas" to authenticated;
 create policy "liturgia_mudar" on public."dbIgrejas" for update to authenticated
   using (public.liturgia_papel(id) = 'admin') with check (public.liturgia_papel(id) = 'admin');
-
-do $$
-declare
-  r record;
-begin
-  if exists (select 1 from information_schema.columns
-             where table_schema = 'public' and table_name = 'dbMembros' and column_name = 'nacionalidade') then
-    alter table public."dbMembros" alter column nacionalidade drop not null;
-  end if;
-
-  -- Chaves da liturgia que impedem apagar um membro: passam a "on delete set null".
-  for r in
-    select c.conname, c.conrelid::regclass as tabela, a.attname as coluna
-    from pg_constraint c
-    join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
-    where c.contype = 'f' and c.confrelid = 'public."dbMembros"'::regclass and c.confdeltype in ('a', 'r')
-      and c.conrelid in ('public."dbEscalas"'::regclass, 'public."dbEventoCargos"'::regclass)
-      and a.attname in ('pessoa_id', 'substituto_id')
-  loop
-    execute format('alter table %s drop constraint %I, add constraint %I foreign key (%I) references public."dbMembros"(id) on delete set null',
-                   r.tabela, r.conname, r.conname, r.coluna);
-  end loop;
-end $$;
 
 notify pgrst, 'reload schema';
 
