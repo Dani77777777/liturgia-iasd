@@ -1,148 +1,156 @@
 'use client';
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { isToday } from "date-fns";
-import { AlertCircle, ArrowRight, CalendarDays, CheckCircle2, Edit3, ExternalLink, FileText, Loader2, MonitorPlay, Radio } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useChurch } from "@/components/church-provider";
-import { usePermissoes } from "@/components/auth-provider";
-import { carregarCultos, CultoCompleto } from "@/lib/consultas";
-import { dataParaBD, formatarDataEvento, parseDataEvento } from "@/lib/datas";
-import { pendencias } from "@/lib/participantes";
-import { podeAbrir } from "@/lib/acessos";
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { isToday } from 'date-fns';
+import { CalendarDays, Loader2, Play, Upload } from 'lucide-react';
+import { useAuth, usePermissoes } from '@/components/auth-provider';
+import { useChurch } from '@/components/church-provider';
+import { BOTAO } from '@/components/escala/estilo';
+import { Atalho, PRINCIPAL } from '@/components/simples/pecas';
+import { Button } from '@/components/ui/button';
+import { carregarCultos, CultoCompleto, funcoesDaIgreja } from '@/lib/consultas';
+import { dataParaBD, formatarDataEvento, parseDataEvento } from '@/lib/datas';
+import { diaDoCulto, funcoesDaEscala, funcoesPedidas } from '@/lib/escala-geral';
+import { gruposDoCulto, linhasEmFalta, resumoDasFaltas } from '@/lib/linhas';
+import { cn } from '@/lib/utils';
+import { Funcao } from '@/types/database';
 
-const QUANTOS = 3;
-
-function Pendencias({ culto }: { culto: CultoCompleto }) {
-  const lista = pendencias(culto.escala, culto.cargos);
-  if (lista.length === 0) {
-    return <p className="flex items-center gap-2 text-sm text-green-700"><CheckCircle2 className="h-4 w-4" /> Tudo preenchido</p>;
-  }
-  return (
-    <ul className="space-y-1 text-sm">
-      {lista.slice(0, 6).map((p, i) => (
-        <li key={i} className="flex items-start gap-2 text-amber-800">
-          <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" /> {p.texto}
-        </li>
-      ))}
-      {lista.length > 6 && <li className="text-muted-foreground pl-6">+ {lista.length - 6}…</li>}
-    </ul>
-  );
+interface Proximo {
+  igrejaId: number;
+  culto: CultoCompleto | null;
+  pedidas: Funcao[];
+  erro?: boolean;
 }
 
-export default function DashboardPage() {
-  const { selectedChurchId, selectedChurch } = useChurch();
-  const permissoes = usePermissoes(selectedChurchId);
-  const [cultos, setCultos] = useState<CultoCompleto[] | null>(null);
+function saudacao(hora = new Date().getHours()) {
+  return hora < 5 || hora >= 20 ? 'Boa noite' : hora < 12 ? 'Bom dia' : 'Boa tarde';
+}
 
-  useEffect(() => {
+/** The next service. A few are read because the same day can have more than one. */
+async function carregarProximo(igrejaId: number): Promise<Proximo> {
+  const [cultos, funcoes] = await Promise.all([
+    carregarCultos(igrejaId, dataParaBD(new Date()), undefined, 4),
+    funcoesDaIgreja(igrejaId),
+  ]);
+  const dia = cultos[0] && diaDoCulto(cultos[0]);
+  const doDia = cultos.filter(c => diaDoCulto(c) === dia)
+    .sort((a, b) => (a.evento.hora ?? '99').localeCompare(b.evento.hora ?? '99') || a.evento.id - b.evento.id);
+  const culto = doDia[0] ?? null;
+  return { igrejaId, culto, pedidas: culto ? funcoesPedidas(culto, doDia, funcoesDaEscala(funcoes)) : [] };
+}
+
+export default function InicioPage() {
+  const { acessos } = useAuth();
+  const { selectedChurchId } = useChurch();
+  const permissoes = usePermissoes(selectedChurchId);
+  const [carregado, setCarregado] = useState<Proximo | null>(null);
+
+  const carregar = useCallback(async () => {
     if (!selectedChurchId) return;
-    let ativo = true;
-    carregarCultos(selectedChurchId, dataParaBD(new Date()), undefined, QUANTOS)
-      .then(c => { if (ativo) setCultos(c); })
-      .catch(() => { if (ativo) setCultos([]); });
-    return () => { ativo = false; };
+    let novo: Proximo;
+    try {
+      novo = await carregarProximo(selectedChurchId);
+    } catch (e) {
+      console.error('Erro ao carregar o próximo culto:', e);
+      novo = { igrejaId: selectedChurchId, culto: null, pedidas: [], erro: true };
+    }
+    // Losing the connection for a moment keeps what is on the screen.
+    setCarregado(atual => (novo.erro && atual?.igrejaId === novo.igrejaId && !atual.erro ? atual : novo));
   }, [selectedChurchId]);
 
-  const proximo = cultos?.[0];
-  const hoje = proximo && isToday(parseDataEvento(proximo.evento.data));
+  useEffect(() => {
+    const timer = setTimeout(carregar, 0);
+    const aoVoltar = () => { if (document.visibilityState === 'visible') carregar(); };
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', aoVoltar);
+    };
+  }, [carregar]);
+
+  const proximo = carregado?.igrejaId === selectedChurchId ? carregado : null;
+  const evento = proximo?.culto?.evento;
+  const nome = (acessos.find(a => a.igreja_id === selectedChurchId)?.nome ?? '').trim().split(/\s+/)[0];
+
+  const faltam = proximo?.culto ? linhasEmFalta(gruposDoCulto(proximo.culto.escala, proximo.culto.cargos, proximo.pedidas), permissoes) : [];
+  const hoje = !!evento && isToday(parseDataEvento(evento.data));
+  // The main button when there is nothing to fill in: on the day, or for whoever only runs the service.
+  const comecar = !faltam.length && permissoes.aoVivo && (hoje || !permissoes.abrirEditar);
+
+  const faixa = () => {
+    if (!proximo) return <Loader2 className="mx-auto my-12 size-8 animate-spin" aria-label="A carregar" />;
+    if (proximo.erro) {
+      return (
+        <div className="space-y-4">
+          <p className="text-xl">Não foi possível ver o próximo culto. Verifica a ligação à internet e tenta outra vez.</p>
+          <Button variant="outline" className={cn(PRINCIPAL, 'text-primary sm:w-auto')} onClick={() => { setCarregado(null); carregar(); }}>Tentar outra vez</Button>
+        </div>
+      );
+    }
+    if (!evento || !proximo.culto) {
+      return (
+        <div className="space-y-4">
+          <h2 className="text-3xl font-bold">Ainda não há nenhum culto marcado</h2>
+          {permissoes.editar && (
+            <Button asChild variant="outline" className={cn(PRINCIPAL, 'text-primary sm:w-auto')}><Link href="/liturgia/agenda">Marcar um culto</Link></Button>
+          )}
+        </div>
+      );
+    }
+
+    const culto = `/liturgia/culto/${evento.id}`;
+    const [destino, texto] = faltam.length ? [`${culto}?ver=falta`, 'Preencher o que falta']
+      : comecar ? [`/liturgia/evento/${evento.id}`, 'Começar o culto']
+        : [culto, 'Ver o culto'];
+
+    return (
+      <div className="grid grid-cols-1 items-center gap-x-10 gap-y-5 md:grid-cols-[1fr_20rem]">
+        <div className="space-y-1">
+          <p>{hoje ? 'O culto é hoje' : 'Próximo culto'}</p>
+          <h2 className="text-[2.125rem] leading-tight font-bold first-letter:uppercase md:text-5xl">{formatarDataEvento(evento.data)}</h2>
+          <p className="text-xl">{evento.titulo}{evento.hora && `, às ${evento.hora.slice(0, 5)}`}</p>
+        </div>
+        <div className="space-y-2">
+          {faltam.length > 0 ? (
+            <p className="rounded-xl bg-falta px-4 py-3 text-falta-foreground">
+              <b className="block text-xl">{faltam.length === 1 ? 'Falta 1 coisa' : `Faltam ${faltam.length} coisas`} por preencher</b>
+              {resumoDasFaltas(faltam)}
+            </p>
+          ) : permissoes.abrirEditar && <p className="rounded-xl border-2 border-white/60 px-4 py-3 text-xl font-bold">{permissoes.editar ? 'Está tudo preenchido' : 'A tua parte está preenchida'}</p>}
+          <Button asChild variant="outline" className={cn(PRINCIPAL, 'border-0 text-primary focus-visible:ring-white')}><Link href={destino}>{texto}</Link></Button>
+          {destino !== culto && (
+            <Link href={culto} className="flex min-h-14 items-center justify-center rounded-md font-bold underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-white">
+              Ver o culto todo
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   return (
-    <div className="container mx-auto py-10 px-4 space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Painel de controlo</h1>
-        <p className="text-muted-foreground">{selectedChurch ? `Igreja de ${selectedChurch.local}` : 'Sistema de Liturgia'}</p>
+    <div className="pb-8">
+      <div className="mx-auto max-w-6xl px-5 py-5">
+        <h1 className="text-3xl font-bold wrap-anywhere">{saudacao()}{nome && `, ${nome}`}</h1>
       </div>
+      <section aria-label="Próximo culto" className="bg-primary text-primary-foreground">
+        <div className="mx-auto max-w-6xl px-5 py-6 md:py-9">{faixa()}</div>
+      </section>
 
-      {cultos === null ? (
-        <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
-      ) : !proximo ? (
-        <Card>
-          <CardContent className="py-10 text-center space-y-4">
-            <p className="text-muted-foreground">Não há cultos agendados.</p>
-            <Button asChild><Link href="/liturgia/agenda">Ir para a agenda</Link></Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-          {/* Today / next service */}
-          <Card className={hoje ? "border-red-300 bg-red-50/60" : "border-primary/20"}>
-            <CardContent className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
-              <div className="space-y-1">
-                <p className={hoje ? "text-sm font-bold uppercase tracking-wider text-red-600 flex items-center gap-2" : "text-sm font-semibold uppercase tracking-wider text-muted-foreground"}>
-                  {hoje ? <><Radio className="h-4 w-4 animate-pulse" /> Culto de hoje</> : 'Próximo culto'}
-                </p>
-                <h2 className="text-2xl md:text-3xl font-bold">{proximo.evento.titulo}</h2>
-                <p className="text-muted-foreground">
-                  {formatarDataEvento(proximo.evento.data)}
-                  {proximo.evento.hora && <> · {proximo.evento.hora.slice(0, 5)}</>}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button asChild size="lg" className={hoje ? "bg-red-600 hover:bg-red-700" : ""}>
-                  <Link href={`/liturgia/evento/${proximo.evento.id}`}>
-                    {hoje && permissoes.aoVivo ? 'Controlo ao vivo' : 'Ver escala'} <ArrowRight className="ml-2 h-4 w-4" />
-                  </Link>
-                </Button>
-                {permissoes.abrirEditar && (
-                  <Button asChild variant="outline" size="lg">
-                    <Link href={`/liturgia/evento/${proximo.evento.id}/editar`}><Edit3 className="mr-2 h-4 w-4" /> Editar</Link>
-                  </Button>
-                )}
-                <Button asChild variant="outline" size="lg">
-                  <Link href={`/present/${proximo.evento.id}`} target="_blank"><ExternalLink className="mr-2 h-4 w-4" /> Projeção</Link>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* What is still missing */}
-          <div>
-            <h2 className="text-xl font-bold mb-4">Por preencher</h2>
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {cultos.map(c => (
-                <Card key={c.evento.id}>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base flex justify-between items-start gap-2">
-                      <span>
-                        {c.evento.titulo}
-                        <span className="block text-sm font-normal text-muted-foreground">{formatarDataEvento(c.evento.data, "EEEE, d 'de' MMMM")}</span>
-                      </span>
-                      {permissoes.abrirEditar && (
-                        <Button asChild variant="ghost" size="icon" className="shrink-0" title="Editar">
-                          <Link href={`/liturgia/evento/${c.evento.id}/editar`}><Edit3 className="h-4 w-4" /></Link>
-                        </Button>
-                      )}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <Pendencias culto={c} />
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+      {evento && (
+        <section aria-labelledby="fazer" className="mx-auto max-w-6xl space-y-4 px-5 py-7">
+          <h2 id="fazer" className="text-2xl font-bold">O que queres fazer?</h2>
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+            {permissoes.aoVivo && !comecar && <Atalho coluna href={`/liturgia/evento/${evento.id}`} icone={Play} titulo="Começar o culto" texto="Para quem está no som" />}
+            {permissoes.escala && <Atalho coluna href="/liturgia/escala" icone={CalendarDays} titulo="Fazer a escala" texto="Quem faz o quê no trimestre" />}
+            <Atalho coluna href={`/liturgia/culto/${evento.id}/enviar`} icone={Upload} titulo="Enviar o programa" texto="Por WhatsApp ou em papel" />
           </div>
-        </>
+        </section>
       )}
-
-      {/* Shortcuts */}
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[
-          { href: '/liturgia/agenda?view=calendario', icone: CalendarDays, titulo: 'Calendário', texto: 'Vista do mês e exportação' },
-          { href: '/liturgia/modelos', icone: FileText, titulo: 'Modelos', texto: 'Estrutura base dos cultos' },
-          { href: '/configuracoes/projecao', icone: MonitorPlay, titulo: 'Projeção', texto: 'Aparência do ecrã da tribuna' },
-        ].filter(a => podeAbrir(a.href.split('?')[0], permissoes)).map(a => (
-          <Link key={a.href} href={a.href} className="flex items-center gap-3 rounded-lg border p-4 hover:border-primary/50 hover:bg-muted/30 transition-colors">
-            <a.icone className="h-5 w-5 text-muted-foreground" />
-            <span>
-              <span className="block font-semibold">{a.titulo}</span>
-              <span className="block text-xs text-muted-foreground">{a.texto}</span>
-            </span>
-          </Link>
-        ))}
-      </div>
+      {proximo && !evento && permissoes.escala && (
+        <div className="mx-auto max-w-6xl px-5 py-7"><Button asChild variant="outline" className={BOTAO}><Link href="/liturgia/escala">Fazer a escala do trimestre</Link></Button></div>
+      )}
     </div>
   );
 }
