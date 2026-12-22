@@ -10,7 +10,7 @@ export interface Acesso {
 export const PAPEIS: { valor: Papel; nome: string; descricao: string }[] = [
     { valor: 'admin', nome: 'Administrador', descricao: 'Tudo nesta igreja, incluindo dar e tirar acessos.' },
     { valor: 'editor', nome: 'Editor', descricao: 'Cultos, modelos, funções, membros e projeção.' },
-    { valor: 'operador', nome: 'Operador', descricao: 'Controlo ao vivo, substituições e mensagens à tribuna. Para o computador do som.' },
+    { valor: 'operador', nome: 'Operador', descricao: 'Controlo ao vivo, substituições e mensagens à tribuna. Para quem está no som.' },
     { valor: 'responsavel', nome: 'Responsável', descricao: 'Só marca pessoas nas funções escolhidas, por exemplo Diáconos.' },
 ];
 

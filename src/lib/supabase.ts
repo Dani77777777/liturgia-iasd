@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { armazemDaSessao } from './sessao'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
@@ -21,9 +22,32 @@ export function limparLigacaoDoEmail() {
   ligacaoDoEmail.erro = null
 }
 
+/**
+ * In the desktop app the session ends when the app is closed (several people
+ * use the same computer); in a browser it lasts for the day.
+ */
+const armazem = (() => {
+  if (typeof window === 'undefined') return undefined
+  try { return armazemDaSessao(window.electron ? window.sessionStorage : window.localStorage, CHAVE_SESSAO) } catch { return undefined }
+})()
+
+/** Forgets the session on this device. Works without internet. */
+export function esquecerSessao() {
+  try { armazem?.removeItem(CHAVE_SESSAO) } catch { /* storage blocked: nothing was saved */ }
+}
+
+/** The person signed in on another day and has to do it again. */
+export function sessaoPassouODia(): boolean {
+  try { return armazem?.passouODia() ?? false } catch { return false }
+}
+
+// Before createClient(), which picks up whatever is saved.
+if (sessaoPassouODia()) esquecerSessao()
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     storageKey: CHAVE_SESSAO,
+    storage: armazem,
   },
   realtime: {
     params: {
@@ -34,5 +58,5 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 
 /** A session is saved here, even if it can't be renewed right now (no internet). */
 export function temSessaoGuardada(): boolean {
-  try { return !!localStorage.getItem(CHAVE_SESSAO) } catch { return false }
+  try { return !!armazem?.getItem(CHAVE_SESSAO) } catch { return false }
 }

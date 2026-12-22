@@ -135,7 +135,9 @@ Sem login só se vê. Para mudar dados é preciso uma conta e um papel na igreja
    | Operador | Controlo ao vivo, substituições e mensagens à tribuna |
    | Responsável | Só marcar pessoas nas funções escolhidas, por exemplo Diáconos |
 
-3. **Computador do som:** criar uma conta própria com **Create new user** (não precisa de receber emails), dar-lhe o papel **Operador**, entrar uma vez na app e deixar ligada.
+3. **Computador do som:** não tem conta própria. Quem está ao som entra com a sua.
+
+O login não fica guardado: a app pede-o sempre que se abre, e o site uma vez por dia (o dia muda às 4h, para não cortar um culto que passe da meia-noite). Sem internet, a app continua a funcionar offline sem pedir login.
 
 ## 7. Preparar o site
 
@@ -153,7 +155,7 @@ Abrir `https://liturgia-<igreja>.vercel.app`, entrar e, com a igreja certa escol
    - **Windows:** `LiturgiaIASD-Setup.exe` (1.8.0 ou mais recente).
    - **Mac:** `LiturgiaIASD-mac-arm64.dmg` (chip Apple: M1, M2…) ou `LiturgiaIASD-mac-x64.dmg` (Intel), 1.9.0 ou mais recente. Arrastar para Aplicações; na primeira vez autorizar em **Definições do Sistema › Privacidade e Segurança › Abrir mesmo assim**. No Mac as atualizações não são automáticas: a app avisa quando há versão nova.
 2. Na app: **Ficheiro › Definições… › Igreja / site** (no Mac também em **Liturgia IASD › Definições…**) › escrever `liturgia-<igreja>.vercel.app` › **Ligar**. A app confirma que o site é a Liturgia IASD, apaga a cópia offline da outra instalação e reinicia.
-3. No painel, entrar com a conta do computador do som e escolher a igreja no topo. Fica guardada para o modo offline.
+3. No painel, entrar com a conta de quem está ao som e escolher a igreja no topo. A igreja fica guardada para o modo offline; o login não.
 4. Em Definições › **Modo offline** › **Sincronizar agora**, para ficar com uma cópia caso a internet falhe no culto.
 5. Restantes definições como em qualquer igreja: pasta dos cultos e modelo do PowerPoint, ecrã da projeção, LouvorJA e cartão do OBS/Streamlabs (ver o README da app).
 
@@ -189,7 +191,7 @@ Só para instalações criadas antes de 27/12/2026. Os ficheiros estão em `supa
 1. Correr `20261222_acessos.sql`. Não fecha nada.
 2. Fazer o passo 6 deste guia: definições, primeiro administrador.
 3. Publicar o site com login. A partir daqui, quem não tem conta deixa de entrar no painel.
-4. Convidar as pessoas, dar os papéis e deixar o computador do som ligado com a sua conta.
+4. Convidar as pessoas e dar os papéis. Confirmar que quem vai estar ao som já consegue entrar na app.
 5. Num dia sem culto, correr `20261227_fechar_escrita.sql`. No fim mostra as igrejas que ficaram sem administrador.
 6. Testar logo com a app de computador: mudar de item, mensagem à tribuna, projetar, sincronizar offline.
 7. Se alguma coisa falhar, correr `20261227_reabrir_escrita.sql`: volta tudo ao que era. Para fechar de novo, repetir o passo 5.
@@ -211,7 +213,7 @@ Acrescentar uma linha por cada instalação nova. Esta lista é usada para saber
 - [ ] Igreja(s) em `dbIgrejas`
 - [ ] Registo aberto desligado, SMTP e endereços do login preenchidos
 - [ ] Primeiro administrador criado e a entrar no site
-- [ ] Conta de operador ligada no computador do som
+- [ ] Cada pessoa do som tem a sua conta, com o papel Operador ou Editor
 - [ ] Site na Vercel com as 3 variáveis (`/api/ligacao` mostra o Supabase novo)
 - [ ] Membros, funções, projeção e modelo criados
 - [ ] App instalada, ligada ao site e sincronizada

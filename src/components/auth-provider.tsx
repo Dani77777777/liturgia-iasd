@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { supabase, temSessaoGuardada } from '@/lib/supabase';
+import { esquecerSessao, sessaoPassouODia, supabase, temSessaoGuardada } from '@/lib/supabase';
 import { faltaMigracao } from '@/lib/acoes';
 import { Acesso, Permissoes, permissoesDe } from '@/lib/acessos';
 
@@ -88,7 +88,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [sessaoPorRenovar]);
 
   // Only this device: signing out on the phone must not sign out the sound desk.
-  const sair = useCallback(async () => { await supabase.auth.signOut({ scope: 'local' }); }, []);
+  const sair = useCallback(async () => {
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (!error) return;
+    // No internet: Supabase keeps the session. On a shared computer it has to go anyway.
+    esquecerSessao();
+    setSessaoPorRenovar(false);
+    setUtilizador(null);
+  }, []);
+
+  // A page left open from another day: ask to sign in when someone comes back to it.
+  useEffect(() => {
+    const verificar = () => { if (document.visibilityState === 'visible' && sessaoPassouODia()) sair(); };
+    document.addEventListener('visibilitychange', verificar);
+    window.addEventListener('focus', verificar);
+    return () => {
+      document.removeEventListener('visibilitychange', verificar);
+      window.removeEventListener('focus', verificar);
+    };
+  }, [sair]);
 
   const valor = useMemo<AuthContextType>(() => {
     const meu = carregado?.userId === utilizador?.id ? carregado : null;
