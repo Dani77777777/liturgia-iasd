@@ -12,6 +12,23 @@ export function nomeOriginal(item: Pick<EscalaItem | EventoCargo, 'membro' | 'pe
     return item.membro?.nome || item.pessoa_nome || null;
 }
 
+/** Someone is assigned to this place. */
+export const cargoPreenchido = (c: Pick<EventoCargo, 'pessoa_id' | 'pessoa_nome'>) => !!(c.pessoa_id || c.pessoa_nome);
+
+/** Everyone who does this role in a service (one row of dbEventoCargos per person). */
+export function nomesDaFuncao(cargos: EventoCargo[], funcaoId: number): string[] {
+    return cargos.filter(c => c.funcao_id === funcaoId).map(nomeResponsavel).filter((n): n is string => !!n);
+}
+
+/** The team of a service with one entry per role, in the order the roles first appear. */
+export function equipaPorFuncao(cargos: EventoCargo[]): { id: number; nome: string; nomes: string[] }[] {
+    return [...new Set(cargos.map(c => c.funcao_id))].map(id => ({
+        id,
+        nome: cargos.find(c => c.funcao_id === id)?.funcao?.nome ?? 'Função',
+        nomes: nomesDaFuncao(cargos, id),
+    }));
+}
+
 export const isSeccao = (item: Pick<EscalaItem, 'tipo'>) => item.tipo === 'seccao';
 
 export function indiceAtual(escala: EscalaItem[]): number {

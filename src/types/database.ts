@@ -10,6 +10,15 @@ export interface Funcao {
     icon?: string | null;
     permite_externo: boolean;
     igreja_id?: number | null;
+    // General schedule — require the 2026-12-28 migration
+    /** Shows in the general schedule of the quarter. */
+    na_escala?: boolean;
+    /** Order of the columns in the general schedule. */
+    ordem?: number;
+    /** People needed per service. */
+    minimo?: number;
+    /** Name used in WhatsApp messages, e.g. "Diaconato". Empty uses `nome`. */
+    nome_mensagem?: string | null;
 }
 
 /**

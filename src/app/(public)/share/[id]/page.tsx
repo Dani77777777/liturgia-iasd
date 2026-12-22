@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import { Loader2, Calendar, User, Music, Printer, Users, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatarDataEvento } from '@/lib/datas';
-import { formatarTempoItem, nomeResponsavel } from '@/lib/escala';
+import { equipaPorFuncao, formatarTempoItem } from '@/lib/escala';
 import { nomesDoItem } from '@/lib/participantes';
 import { useEvento } from '@/hooks/use-evento';
 import { Button } from '@/components/ui/button';
@@ -55,13 +55,13 @@ export default function SharePage() {
             <Users className="w-5 h-5" /> Equipa de Apoio
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            {cargos.map(cargo => (
-              <div key={cargo.id} className="flex flex-col">
+            {equipaPorFuncao(cargos).map(f => (
+              <div key={f.id} className="flex flex-col">
                 <span className="text-xs font-bold uppercase text-zinc-500 tracking-wider">
-                  {cargo.funcao?.nome}
+                  {f.nome}
                 </span>
                 <span className="font-medium text-zinc-900">
-                  {nomeResponsavel(cargo) || "---"}
+                  {f.nomes.join(', ') || "---"}
                 </span>
               </div>
             ))}

@@ -92,6 +92,8 @@ export function useEvento(id: string | number | undefined) {
             .channel(`evento-${id}-${Math.random().toString(36).slice(2)}`)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'dbEscalas', filter: `evento_id=eq.${id}` }, () => agendar('fetchEscala'))
             .on('postgres_changes', { event: '*', schema: 'public', table: 'dbEventoCargos', filter: `evento_id=eq.${id}` }, () => agendar('fetchCargos'))
+            // Deleted rows only bring their id, so the filter above never matches them.
+            .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'dbEventoCargos' }, () => agendar('fetchCargos'))
             .on('postgres_changes', { event: '*', schema: 'public', table: 'dbEventos', filter: `id=eq.${id}` }, () => agendar('fetchEvento'))
             .subscribe((status) => {
                 if (status === 'SUBSCRIBED') {

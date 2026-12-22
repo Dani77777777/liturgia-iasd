@@ -11,7 +11,7 @@ import { EscalaItem, EventoCargo, Participante } from '@/types/database';
 import { cn } from '@/lib/utils';
 import { formatarDataEvento } from '@/lib/datas';
 import { formatarTempoItem, indiceAnterior, indiceAtual, indiceSeguinte, nomeOriginal } from '@/lib/escala';
-import { guardarParticipantes, participantesDoItem, resolverParticipante } from '@/lib/participantes';
+import { guardarParticipantes, participantesDoItem, resolverParticipantes } from '@/lib/participantes';
 import { definirItemAtual } from '@/lib/acoes';
 import { useEvento } from '@/hooks/use-evento';
 import { useMembros } from '@/hooks/use-membros';
@@ -320,6 +320,7 @@ export default function EventoViewPage() {
 
           const { inicio, fim, duracao } = formatarTempoItem(item);
           const participantes = participantesDoItem(item);
+          const resolvidos = resolverParticipantes(participantes, cargos);
 
           return (
             <Card id={`card-${item.id}`} key={item.id} className={cn(
@@ -376,17 +377,17 @@ export default function EventoViewPage() {
                       </span>
                     )}
                     {participantes.map((p, pi) => {
-                      const r = resolverParticipante(p, cargos);
                       if (p.funcao_id) {
-                        return (
-                          <span key={pi} className="flex flex-wrap items-center gap-2 text-green-600 font-medium" title="Muda-se na Equipa de Apoio">
+                        return resolvidos[pi].map((r, ri) => (
+                          <span key={`${pi}-${ri}`} className="flex flex-wrap items-center gap-2 text-green-600 font-medium" title="Muda-se na Equipa de Apoio">
                             {r.original && <span className="line-through text-muted-foreground text-sm font-normal">{r.original}</span>}
                             {r.nome || <span className="text-muted-foreground italic text-lg">(função por definir)</span>}
                             <Badge variant="outline" className="text-[10px] font-normal"><Link2 className="w-3 h-3 mr-1" />{r.funcao ?? 'função'}</Badge>
                             {p.papel && <span className="text-sm text-muted-foreground">({p.papel})</span>}
                           </span>
-                        );
+                        ));
                       }
+                      const r = resolvidos[pi][0];
                       return (
                         <span key={pi} className="flex flex-wrap items-center gap-2">
                           <button

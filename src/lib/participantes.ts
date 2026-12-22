@@ -1,5 +1,5 @@
-import { EscalaItem, EventoCargo, LiturgiaModeloItem, Participante, SlotModelo } from '@/types/database';
-import { nomeResponsavel } from '@/lib/escala';
+import { EscalaItem, EventoCargo, Funcao, LiturgiaModeloItem, Participante, SlotModelo } from '@/types/database';
+import { cargoPreenchido, nomeOriginal, nomeResponsavel } from '@/lib/escala';
 import { supabase } from '@/lib/supabase';
 import { faltaMigracao } from '@/lib/acoes';
 
@@ -29,27 +29,35 @@ export interface NomeResolvido {
     funcao: string | null;
 }
 
-export function resolverParticipante(p: Participante, cargos: EventoCargo[]): NomeResolvido {
-    if (p.funcao_id) {
-        const cargo = cargos.find(c => c.funcao_id === p.funcao_id);
-        return {
-            nome: cargo ? nomeResponsavel(cargo) : null,
-            original: cargo?.substituto_id ? (cargo.membro?.nome || cargo.pessoa_nome || null) : null,
-            funcao: cargo?.funcao?.nome ?? null,
-        };
-    }
-    if (p.substituto_id) return { nome: p.substituto_nome ?? null, original: p.nome ?? null, funcao: null };
-    return { nome: p.nome ?? null, original: null, funcao: null };
+/**
+ * Who each participant of an item stands for. A link to a role gives everyone
+ * who has it. When several participants link to the same role (e.g. "canta" and
+ * "piano", both Louvor), each takes one person and the last takes the rest.
+ */
+export function resolverParticipantes(lista: Participante[], cargos: EventoCargo[]): NomeResolvido[][] {
+    return lista.map((p, i) => {
+        if (!p.funcao_id) {
+            return [p.substituto_id
+                ? { nome: p.substituto_nome ?? null, original: p.nome ?? null, funcao: null }
+                : { nome: p.nome ?? null, original: null, funcao: null }];
+        }
+        const daFuncao = cargos.filter(c => c.funcao_id === p.funcao_id);
+        const funcao = daFuncao[0]?.funcao?.nome ?? null;
+        const antes = lista.slice(0, i).filter(x => x.funcao_id === p.funcao_id).length;
+        const ultimo = !lista.slice(i + 1).some(x => x.funcao_id === p.funcao_id);
+        const pessoas = daFuncao.filter(c => nomeResponsavel(c)).slice(antes, ultimo ? undefined : antes + 1);
+        if (pessoas.length === 0) return [{ nome: null, original: null, funcao }];
+        return pessoas.map(c => ({ nome: nomeResponsavel(c), original: c.substituto_id ? nomeOriginal(c) : null, funcao }));
+    });
 }
 
 /** Display names of everyone in the item, e.g. ["Erika (canta)", "Rui"]. */
 export function nomesDoItem(item: EscalaItem, cargos: EventoCargo[]): string[] {
-    return participantesDoItem(item)
-        .map(p => {
-            const { nome } = resolverParticipante(p, cargos);
-            return nome ? (p.papel ? `${nome} (${p.papel})` : nome) : null;
-        })
-        .filter((n): n is string => !!n);
+    const lista = participantesDoItem(item);
+    return resolverParticipantes(lista, cargos).flatMap((pessoas, i) => {
+        const { papel } = lista[i];
+        return pessoas.filter(r => r.nome).map(r => (papel ? `${r.nome} (${papel})` : r.nome!));
+    });
 }
 
 /** Old columns keep holding the first person, so older app versions still work. */
@@ -57,7 +65,7 @@ function espelhoLegado(lista: Participante[], cargos: EventoCargo[]) {
     const p = lista.find(x => !slotVazio(x));
     if (!p) return { pessoa_id: null, pessoa_nome: null, substituto_id: null, motivo_substitucao: null };
     if (p.funcao_id) {
-        const cargo = cargos.find(c => c.funcao_id === p.funcao_id);
+        const cargo = cargos.find(c => c.funcao_id === p.funcao_id && cargoPreenchido(c));
         return { pessoa_id: cargo?.pessoa_id ?? null, pessoa_nome: cargo?.pessoa_id ? null : cargo?.pessoa_nome ?? null, substituto_id: cargo?.substituto_id ?? null, motivo_substitucao: null };
     }
     return {
@@ -104,11 +112,23 @@ export interface Pendencia {
     itemId?: number;
 }
 
-/** Roles without a person, empty participant slots and hymns not chosen yet. */
+/** How many people a role still needs: empty places, or up to the role's minimum in the general schedule. */
+export function lugaresEmFalta(funcao: Pick<Funcao, 'na_escala' | 'minimo'> | null | undefined, lugares: EventoCargo[]): number {
+    const preenchidos = lugares.filter(cargoPreenchido).length;
+    const minimo = funcao?.na_escala ? funcao.minimo ?? 1 : 0;
+    return Math.max(lugares.length - preenchidos, minimo - preenchidos, 0);
+}
+
+/** Roles without enough people, empty participant slots and hymns not chosen yet. */
 export function pendencias(escala: EscalaItem[], cargos: EventoCargo[]): Pendencia[] {
     const lista: Pendencia[] = [];
-    for (const c of cargos) {
-        if (!c.pessoa_id && !c.pessoa_nome) lista.push({ texto: `${c.funcao?.nome ?? 'Função'}: por definir` });
+    for (const id of new Set(cargos.map(c => c.funcao_id))) {
+        const lugares = cargos.filter(c => c.funcao_id === id);
+        const funcao = lugares[0].funcao;
+        const faltam = lugaresEmFalta(funcao, lugares);
+        if (!faltam) continue;
+        const ninguem = !lugares.some(cargoPreenchido);
+        lista.push({ texto: `${funcao?.nome ?? 'Função'}: ${faltam > 1 ? `faltam ${faltam} pessoas` : ninguem ? 'por definir' : 'falta 1 pessoa'}` });
     }
     for (const item of escala) {
         if (item.tipo === 'seccao') continue;

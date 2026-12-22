@@ -8,7 +8,7 @@ import { Copy, Loader2, Printer } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { carregarCultos, CultoCompleto } from '@/lib/consultas';
 import { dataParaBD, formatarDataEvento, LOCALE } from '@/lib/datas';
-import { nomeResponsavel } from '@/lib/escala';
+import { equipaPorFuncao, nomesDaFuncao } from '@/lib/escala';
 import { nomesDoItem } from '@/lib/participantes';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -30,7 +30,7 @@ function linhaItem(c: CultoCompleto, i: CultoCompleto['escala'][number]) {
 function textoWhatsApp(titulo: string, cultos: CultoCompleto[], comOrdem: boolean) {
     const blocos = cultos.map(c => {
         const linhas = [`*${formatarDataEvento(c.evento.data)}${c.evento.hora ? ` · ${c.evento.hora.slice(0, 5)}` : ''}* — ${c.evento.titulo}`];
-        for (const cargo of c.cargos) linhas.push(`${cargo.funcao?.nome ?? 'Função'}: ${nomeResponsavel(cargo) ?? '—'}`);
+        for (const f of equipaPorFuncao(c.cargos)) linhas.push(`${f.nome}: ${f.nomes.join(', ') || '—'}`);
         if (comOrdem) {
             let n = 0;
             for (const i of c.escala) {
@@ -111,8 +111,8 @@ function ExportarMes() {
                                 </td>
                                 <td className="border border-zinc-300 px-2 py-1.5">{c.evento.titulo}</td>
                                 {funcoes.map(f => {
-                                    const cargo = c.cargos.find(x => x.funcao_id === f.id);
-                                    return <td key={f.id} className="border border-zinc-300 px-2 py-1.5">{cargo ? (nomeResponsavel(cargo) ?? '—') : ''}</td>;
+                                    const temLugar = c.cargos.some(x => x.funcao_id === f.id);
+                                    return <td key={f.id} className="border border-zinc-300 px-2 py-1.5">{temLugar ? (nomesDaFuncao(c.cargos, f.id).join(', ') || '—') : ''}</td>;
                                 })}
                             </tr>
                         ))}
