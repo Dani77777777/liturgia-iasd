@@ -44,7 +44,7 @@ export function BlocoCulto({ culto, cultos, funcoes, repetidas, aberto, onAbrir,
                     <h2 className="text-2xl font-bold first-letter:uppercase">{dia}</h2>
                     <p className="text-zinc-700">{evento.titulo}{evento.hora && ` · ${evento.hora.slice(0, 5)}`}</p>
                 </div>
-                <Link href={`/liturgia/culto/${evento.id}`} className="inline-flex min-h-14 items-center font-bold underline underline-offset-4">Ver o culto</Link>
+                <Link href={`/liturgia/evento/${evento.id}/culto`} className="inline-flex min-h-14 items-center font-bold underline underline-offset-4">Ver o culto</Link>
             </div>
 
             {faltas.length > 0 ? (

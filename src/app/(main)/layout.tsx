@@ -13,7 +13,7 @@ import { usePathname } from "next/navigation";
 /** The four things of every week. Everything else is in "Definições". */
 const MENU = [
     { href: '/', label: 'Início', dentro: ['/'] },
-    { href: '/liturgia/agenda', label: 'Cultos', dentro: ['/liturgia/agenda', '/liturgia/culto', '/liturgia/evento'] },
+    { href: '/liturgia/agenda', label: 'Cultos', dentro: ['/liturgia/agenda', '/liturgia/evento'] },
     { href: '/liturgia/escala', label: 'Escala', dentro: ['/liturgia/escala'] },
 ];
 const DEFINICOES = ['/definicoes', '/configuracoes', '/liturgia/modelos'];
@@ -28,13 +28,13 @@ function Painel({ children }: { children: React.ReactNode }) {
 
   const menu = MENU.filter(l => podeAbrir(l.href, permissoes));
   const emDefinicoes = estaEm(pathname, DEFINICOES);
-  // On a phone these are one task at a time: only "Voltar" at the top, and the buttons of the page at the bottom.
-  const umaTarefa = estaEm(pathname, ['/liturgia/culto']);
-  const semMenuEmBaixo = umaTarefa || estaEm(pathname, ['/liturgia/evento']);
+  // One task at a time. While running a service the screen has its own top bar; elsewhere, on a phone, only "Voltar".
+  const aoVivo = /^\/liturgia\/evento\/[^/]+$/.test(pathname);
+  const umaTarefa = estaEm(pathname, ['/liturgia/evento', '/liturgia/agenda/novo']);
 
   return (
     <>
-        <header className={cn("border-b bg-background sticky top-0 z-50 print:hidden", umaTarefa && "hidden md:block")}>
+        <header className={cn("border-b bg-background sticky top-0 z-50 print:hidden", aoVivo ? "hidden" : umaTarefa && "hidden md:block")}>
             <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 px-5">
                 <nav aria-label="Menu" className="hidden md:flex flex-wrap items-center gap-x-6">
                     {menu.map(l => {
@@ -71,7 +71,7 @@ function Painel({ children }: { children: React.ReactNode }) {
               </Aviso>
             )}
         </main>
-        {!semMenuEmBaixo && (
+        {!umaTarefa && (
           <nav aria-label="Menu" className="sticky bottom-0 z-40 flex flex-wrap border-t-2 bg-background text-base md:hidden print:hidden">
             {menu.map(l => {
               const aqui = estaEm(pathname, l.dentro);

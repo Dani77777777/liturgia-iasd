@@ -32,7 +32,7 @@ export default function OrdemPage() {
   const [titulo, setTitulo] = useState('');
   const [tipo, setTipo] = useState<TipoItem>('responsabilidade');
   const [depoisDe, setDepoisDe] = useState('fim');
-  const base = `/liturgia/culto/${evento.id}`;
+  const base = `/liturgia/evento/${evento.id}/culto`;
 
   if (!permissoes.editar) return <Aviso titulo="Não tens permissão para mudar a ordem" />;
 

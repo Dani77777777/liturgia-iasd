@@ -25,7 +25,7 @@ export function useGuardar({ chave, mudou, guardar }: {
   const soFalta = useSearchParams().get('ver') === 'falta';
   const [ocupado, setOcupado] = useState(false);
 
-  const base = `/liturgia/culto/${evento.id}`;
+  const base = `/liturgia/evento/${evento.id}/culto`;
   const voltar = `${base}${soFalta ? '?ver=falta' : ''}`;
   const seguinte = proximaFalta(grupos, permissoes, chave);
 

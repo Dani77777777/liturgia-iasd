@@ -81,7 +81,7 @@ export function CalendarioMensal({ igrejaId }: { igrejaId: number }) {
                                 return (
                                     <Link
                                         key={c.evento.id}
-                                        href={`/liturgia/culto/${c.evento.id}`}
+                                        href={`/liturgia/evento/${c.evento.id}/culto`}
                                         title={faltam ? `${faltam} por preencher` : 'Tudo preenchido'}
                                         className={cn(
                                             "block rounded px-1.5 py-1 text-xs leading-tight border-l-4 hover:opacity-80",

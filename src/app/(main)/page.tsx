@@ -99,7 +99,7 @@ export default function InicioPage() {
       );
     }
 
-    const culto = `/liturgia/culto/${evento.id}`;
+    const culto = `/liturgia/evento/${evento.id}/culto`;
     const [destino, texto] = faltam.length ? [`${culto}?ver=falta`, 'Preencher o que falta']
       : comecar ? [`/liturgia/evento/${evento.id}`, 'Começar o culto']
         : [culto, 'Ver o culto'];
@@ -144,7 +144,7 @@ export default function InicioPage() {
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
             {permissoes.aoVivo && !comecar && <Atalho coluna href={`/liturgia/evento/${evento.id}`} icone={Play} titulo="Começar o culto" texto="Para quem está no som" />}
             {permissoes.escala && <Atalho coluna href="/liturgia/escala" icone={CalendarDays} titulo="Fazer a escala" texto="Quem faz o quê no trimestre" />}
-            <Atalho coluna href={`/liturgia/culto/${evento.id}/enviar`} icone={Upload} titulo="Enviar o programa" texto="Por WhatsApp ou em papel" />
+            <Atalho coluna href={`/liturgia/evento/${evento.id}/culto/enviar`} icone={Upload} titulo="Enviar o programa" texto="Por WhatsApp ou em papel" />
           </div>
         </section>
       )}

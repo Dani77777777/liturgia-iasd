@@ -33,7 +33,7 @@ export default function CultoPage() {
   const router = useRouter();
   const soFalta = useSearchParams().get('ver') === 'falta';
 
-  const base = `/liturgia/culto/${evento.id}`;
+  const base = `/liturgia/evento/${evento.id}/culto`;
   const faltam = linhasEmFalta(grupos, permissoes);
   const chavesEmFalta = new Set(faltam.map(l => l.chave));
   const visiveis = soFalta

@@ -186,7 +186,7 @@ function AgendaContent() {
                         </Button>
                         {permissoes.abrirEditar && (
                           <Button asChild variant="ghost" size="icon" title="Editar">
-                            <Link href={`/liturgia/culto/${evento.id}`}><Pencil className="h-4 w-4" /></Link>
+                            <Link href={`/liturgia/evento/${evento.id}/culto`}><Pencil className="h-4 w-4" /></Link>
                           </Button>
                         )}
                         {permissoes.editar && (

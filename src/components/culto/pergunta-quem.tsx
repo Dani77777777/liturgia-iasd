@@ -97,7 +97,7 @@ export function PerguntaQuem({ pergunta, lista, onMudar, ativo, onAtivo, pesquis
             {doMomento.quem ? <><b>{doMomento.quem}</b>, que está em {doMomento.nome}.</> : <>Quem ficar em <b>{doMomento.nome}</b>. Ainda não está escolhido.</>}
           </p>
           <div className="-ml-2 flex flex-wrap gap-x-6">
-            <Link className={SO_TEXTO} href={`/liturgia/culto/${evento.id}/funcao/${atual.funcao_id}`}>{doMomento.quem ? 'Mudar' : 'Escolher'} quem está em {doMomento.nome}</Link>
+            <Link className={SO_TEXTO} href={`/liturgia/evento/${evento.id}/culto/funcao/${atual.funcao_id}`}>{doMomento.quem ? 'Mudar' : 'Escolher'} quem está em {doMomento.nome}</Link>
             <button type="button" className={SO_TEXTO} onClick={() => mudarAtual({ papel: atual.papel ?? null })}>Escolher outra pessoa só para este momento</button>
           </div>
         </div>

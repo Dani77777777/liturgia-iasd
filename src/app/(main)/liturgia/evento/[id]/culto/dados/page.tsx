@@ -23,7 +23,7 @@ export default function DadosPage() {
   const [antes] = useState({ titulo: evento.titulo ?? '', data: evento.data.slice(0, 10), hora: evento.hora?.slice(0, 5) ?? '' });
   const [dados, setDados] = useState(antes);
   const [ocupado, setOcupado] = useState(false);
-  const base = `/liturgia/culto/${evento.id}`;
+  const base = `/liturgia/evento/${evento.id}/culto`;
 
   if (!permissoes.editar) return <Aviso titulo="Não tens permissão para mudar este culto" />;
 

@@ -28,7 +28,7 @@ interface Culto {
 
 const CultoContext = createContext<Culto | null>(null);
 
-/** The service that is open. Only inside /liturgia/culto/[id]. */
+/** The service that is open. Only inside /liturgia/evento/[id]/culto. */
 export function useCulto(): Culto {
     const culto = useContext(CultoContext);
     if (!culto) throw new Error('useCulto outside of CultoProvider');

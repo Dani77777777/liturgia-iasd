@@ -13,7 +13,7 @@ export default function MomentoPage() {
   if (!item || !permissoes.editar) {
     return (
       <div className={`${PAGINA} space-y-4`}>
-        <Voltar href={`/liturgia/culto/${evento.id}`}>Voltar ao culto</Voltar>
+        <Voltar href={`/liturgia/evento/${evento.id}/culto`}>Voltar ao culto</Voltar>
         <h1 className="text-3xl font-bold">{item ? 'Não tens permissão para mudar isto' : 'Este momento já não existe'}</h1>
       </div>
     );

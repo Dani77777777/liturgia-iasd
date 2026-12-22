@@ -27,7 +27,7 @@ export default function EnviarPage() {
   return (
     <div className={`${PAGINA} space-y-6 pb-10`}>
       <div className="space-y-1">
-        <Voltar href={`/liturgia/culto/${evento.id}`}>Voltar ao culto</Voltar>
+        <Voltar href={`/liturgia/evento/${evento.id}/culto`}>Voltar ao culto</Voltar>
         <h1 className="text-3xl font-bold">Enviar o programa</h1>
         <p className="text-muted-foreground first-letter:uppercase">{formatarDataEvento(evento.data)}</p>
       </div>
