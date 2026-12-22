@@ -98,9 +98,12 @@ Sem login só se vê. Para mudar dados é preciso uma conta e um papel na igreja
    - **Site URL:** `https://liturgia-<igreja>.vercel.app`
    - **Redirect URLs:** `https://liturgia-<igreja>.vercel.app/definir-palavra-passe`
 3. **SMTP** (nas definições de **Emails**): ligar **Custom SMTP** e preencher os dados do serviço de email (servidor, porta, utilizador, palavra-passe e remetente). Sem isto o Supabase só envia uns poucos emails, e só para quem é da equipa do projeto: os convites não chegam. Pode ser o email da igreja ou um serviço gratuito de envio.
-4. **Modelos de email** (**Emails › Templates**), para a ligação abrir na página certa e não se gastar quando o programa de email a verifica sozinho. Trocar só o endereço da ligação (`href`):
-   - **Invite user:** `{{ .SiteURL }}/definir-palavra-passe?token_hash={{ .TokenHash }}&type=invite`
-   - **Reset password:** `{{ .SiteURL }}/definir-palavra-passe?token_hash={{ .TokenHash }}&type=recovery`
+4. **Modelos de email** (**Emails › Templates**): colar o conteúdo dos ficheiros de `supabase/emails/` e mudar o assunto. A ligação abre na página certa e não se gasta quando o programa de email a verifica sozinho.
+
+   | Modelo | Assunto | Ficheiro |
+   |---|---|---|
+   | **Invite user** | `Convite para a Liturgia IASD` | `convite.html` |
+   | **Reset password** | `Recuperar a palavra-passe da Liturgia IASD` | `recuperar-palavra-passe.html` |
 
    Se ficarem os modelos de origem também funciona.
 

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Convite para a equipa da liturgia</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f4f5;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Escolhe a tua palavra-passe para entrares no site.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="background-color:#f4f4f5;">
+<tr><td align="center" style="padding:32px 16px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <tr><td align="center" bgcolor="#0a0a0a" style="background-color:#0a0a0a;border-radius:14px 14px 0 0;padding:28px 24px;">
+      <div style="font-size:22px;line-height:28px;font-weight:700;color:#ffffff;">Liturgia IASD</div>
+      <div style="width:40px;height:3px;margin:12px auto 0;background-color:#facc15;border-radius:2px;font-size:0;line-height:0;">&nbsp;</div>
+    </td></tr>
+    <tr><td bgcolor="#ffffff" style="background-color:#ffffff;border-radius:0 0 14px 14px;padding:32px 28px;">
+      <h1 style="margin:0 0 12px;font-size:22px;line-height:30px;font-weight:700;color:#0a0a0a;">Convite para a equipa da liturgia</h1>
+      <p style="margin:0 0 24px;font-size:16px;line-height:25px;color:#3f3f46;">Tens um convite para entrar na Liturgia IASD, o site onde se preparam os cultos e as escalas da igreja. Falta só escolheres a tua palavra-passe.</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr><td align="center" bgcolor="#0a0a0a" style="background-color:#0a0a0a;border-radius:10px;">
+          <a href="{{ .SiteURL }}/definir-palavra-passe?token_hash={{ .TokenHash }}&amp;type=invite" style="display:block;padding:15px 24px;font-size:16px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none;">Escolher a palavra-passe</a>
+        </td></tr>
+      </table>
+      <p style="margin:24px 0 0;font-size:14px;line-height:22px;color:#71717a;">A ligação só funciona uma vez e por tempo limitado. Se não estavas à espera deste convite, ignora este email.</p>
+      <p style="margin:20px 0 0;padding-top:20px;border-top:1px solid #e4e4e7;font-size:12px;line-height:19px;color:#71717a;">O botão não abre? Copia este endereço para o navegador:<br>
+        <a href="{{ .SiteURL }}/definir-palavra-passe?token_hash={{ .TokenHash }}&amp;type=invite" style="color:#3f3f46;word-break:break-all;">{{ .SiteURL }}/definir-palavra-passe?token_hash={{ .TokenHash }}&amp;type=invite</a></p>
+    </td></tr>
+    <tr><td align="center" style="padding:20px 16px 0;font-size:12px;line-height:18px;color:#71717a;">Email automático enviado para {{ .Email }}</td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>
