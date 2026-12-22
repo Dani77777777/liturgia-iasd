@@ -28,3 +28,9 @@ export function procurarHinos(texto: string, max = 8): [number, string][] {
     const contem = HINARIO.filter(([, titulo]) => !normalizar(titulo).startsWith(q) && normalizar(titulo).includes(q));
     return [...inicio, ...contem].slice(0, max);
 }
+
+/** The hymn a saved or typed text stands for: "35", "hino 35" or "35 - Ele É Exaltado". Null for anything else. */
+export function lerHino(texto: string): [number, string] | null {
+    const t = texto.trim().replace(/^hino\s*/i, '');
+    return HINARIO.find(([n, titulo]) => String(n) === t || formatarHino(n, titulo) === t) ?? null;
+}

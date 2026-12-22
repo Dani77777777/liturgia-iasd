@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import { EscalaItem, Evento, EventoCargo } from '@/types/database';
+import { EscalaItem, Evento, EventoCargo, Funcao } from '@/types/database';
 import { CultoEquipa } from '@/lib/escala-geral';
 import { SELECT_CARGOS, SELECT_ESCALA } from '@/hooks/use-evento';
 
@@ -47,4 +47,10 @@ export async function carregarEquipas(igrejaId: number, desde: string, ate: stri
         .in('evento_id', eventos.map(e => e.id)).order('id');
     if (erroCargos) throw erroCargos;
     return eventos.map(evento => ({ evento, cargos: (cargos || []).filter(c => c.evento_id === evento.id) }));
+}
+
+export async function funcoesDaIgreja(igrejaId: number): Promise<Funcao[]> {
+    const { data, error } = await supabase.from('dbFuncoes').select('*').eq('igreja_id', igrejaId);
+    if (error) throw error;
+    return data ?? [];
 }

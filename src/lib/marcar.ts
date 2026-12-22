@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { EventoCargo, Funcao } from '@/types/database';
 import { cargoPreenchido } from '@/lib/escala';
-import { CultoEquipa } from '@/lib/escala-geral';
+import { chavePessoa, CultoEquipa } from '@/lib/escala-geral';
 
 /** A member, or the name of someone who isn't one. */
 export type Pessoa = { id: number } | { nome: string };
@@ -73,4 +73,49 @@ export async function tirarPessoa(culto: CultoEquipa, funcao: Funcao, cargo: Eve
     }
     await esvaziar(cargo.id);
     return async () => { if (!(await ocupar(cargo.id, antes))) await repor(); };
+}
+
+export const chaveDe = (p: Pessoa) => ('id' in p ? `m:${p.id}` : `e:${p.nome.trim()}`);
+
+/** Someone else takes this place, without any substitution left from before. */
+async function trocarPessoa(cargo: EventoCargo, pessoa: Pessoa): Promise<Desfazer> {
+    const gravar = async (dados: Dados & { confirmado: boolean }) => {
+        const { data, error } = await supabase.from('dbEventoCargos').update(dados).eq('id', cargo.id).select('id');
+        if (error) throw error;
+        if (!data.length) throw SEM_PERMISSAO;
+    };
+    await gravar({ ...VAZIO, ...('id' in pessoa ? { pessoa_id: pessoa.id } : { pessoa_nome: pessoa.nome.trim() }), confirmado: true });
+    return () => gravar({
+        pessoa_id: cargo.pessoa_id ?? null,
+        pessoa_nome: cargo.pessoa_nome ?? null,
+        substituto_id: cargo.substituto_id ?? null,
+        motivo_substitucao: cargo.motivo_substitucao ?? null,
+        confirmado: cargo.confirmado,
+    });
+}
+
+/** Leaves exactly these people in a role, touching only the places that change. All or nothing. */
+export async function mudarEquipa(culto: CultoEquipa, funcao: Funcao, pessoas: Pessoa[]): Promise<Desfazer> {
+    const lugares = culto.cargos.filter(c => c.funcao_id === funcao.id && cargoPreenchido(c));
+    const chaves = pessoas.map(chaveDe);
+    const saem = lugares.filter(c => !chaves.includes(chavePessoa(c)!));
+    const entram = pessoas.filter(p => !lugares.some(c => chavePessoa(c) === chaveDe(p)));
+    const trocas = Math.min(saem.length, entram.length);
+
+    const feitos: Desfazer[] = [];
+    const desfazer = async () => { for (const d of feitos.splice(0).reverse()) await d(); };
+    try {
+        for (let i = 0; i < trocas; i++) feitos.push(await trocarPessoa(saem[i], entram[i]));
+        for (const pessoa of entram.slice(trocas)) feitos.push(await juntarPessoa(culto, funcao.id, pessoa));
+        let atual = culto;
+        for (const cargo of saem.slice(trocas)) {
+            const apaga = atual.cargos.filter(c => c.funcao_id === funcao.id).length > (funcao.minimo ?? 1);
+            feitos.push(await tirarPessoa(atual, funcao, cargo));
+            if (apaga) atual = { ...atual, cargos: atual.cargos.filter(c => c.id !== cargo.id) };
+        }
+    } catch (e) {
+        await desfazer().catch(erro => console.error(erro));
+        throw e;
+    }
+    return desfazer;
 }
