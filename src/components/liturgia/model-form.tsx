@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Trash2, Plus, Save, Loader2 } from 'lucide-react';
+import { Minus, Trash2, Plus, Save, Loader2 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { supabase } from '@/lib/supabase';
 import { LiturgiaModelo, LiturgiaModeloItem, TipoItem, Funcao, ModeloCargo } from '@/types/database';
@@ -99,6 +99,10 @@ export function ModelForm({ initialData }: ModelFormProps) {
     setNewRoleExternal(false);
   };
 
+  const mudarQuantidade = (funcaoId: number, quantidade: number) => {
+    setCargos(prev => prev.map(c => c.funcao_id === funcaoId ? { ...c, quantidade: Math.min(20, Math.max(1, quantidade)) } : c));
+  };
+
   const removeCargo = (funcaoId: number) => setCargos(prev => prev.filter(c => c.funcao_id !== funcaoId));
 
   const addItem = () => {
@@ -119,16 +123,16 @@ export function ModelForm({ initialData }: ModelFormProps) {
 
   const guardarCargos = async (modeloId: number) => {
     // Roles used by items ("quem tiver a função") must exist in the service's team too
-    const ids = new Set(cargos.map(c => c.funcao_id));
+    const lugares = new Map(cargos.map(c => [c.funcao_id, c.quantidade || 1]));
     for (const item of itens) {
-      for (const s of item.participantes ?? []) if (s.funcao_id) ids.add(s.funcao_id);
+      for (const s of item.participantes ?? []) if (s.funcao_id && !lugares.has(s.funcao_id)) lugares.set(s.funcao_id, 1);
     }
 
     const { error: delError } = await supabase.from('dbModeloCargos').delete().eq('modelo_id', modeloId);
     if (delError) throw delError;
-    if (ids.size === 0) return;
+    if (lugares.size === 0) return;
     const { error } = await supabase.from('dbModeloCargos').insert(
-      [...ids].map(funcao_id => ({ modelo_id: modeloId, funcao_id, quantidade: 1 }))
+      [...lugares].map(([funcao_id, quantidade]) => ({ modelo_id: modeloId, funcao_id, quantidade }))
     );
     if (error) throw error;
   };
@@ -219,7 +223,7 @@ export function ModelForm({ initialData }: ModelFormProps) {
               Funções fixas deste modelo (ex: Pregador, Diácono, Som). São pedidas ao agendar o culto.
             </p>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {cargos.length === 0 && (
               <div className="col-span-full text-center py-4 text-sm text-muted-foreground italic">
                 Nenhum cargo definido. Adicione acima.
@@ -228,14 +232,26 @@ export function ModelForm({ initialData }: ModelFormProps) {
             {cargos.map((cargo) => {
               const func = funcoes.find(f => f.id === cargo.funcao_id) || cargo.funcao;
               return (
-                <div key={cargo.funcao_id} className="flex items-center justify-between p-2 rounded border bg-background text-sm">
+                <div key={cargo.funcao_id} className="flex flex-wrap items-center justify-between gap-2 p-2 rounded border bg-background text-sm">
                   <div className="flex items-center gap-2">
                     <div className="w-3 h-3 rounded-full border shadow-sm" style={{ backgroundColor: func?.cor || 'gray' }} />
                     <span className="font-medium">{func?.nome || 'Cargo desconhecido'}</span>
                   </div>
-                  <Button size="icon" variant="ghost" className="h-6 w-6 text-muted-foreground hover:text-destructive" onClick={() => removeCargo(cargo.funcao_id)}>
-                    <Trash2 className="w-3 h-3" />
-                  </Button>
+                  <div className="flex items-center gap-1">
+                    <Button size="icon" variant="outline" className="h-8 w-8" disabled={cargo.quantidade <= 1}
+                      aria-label={`Menos uma pessoa em ${func?.nome}`} onClick={() => mudarQuantidade(cargo.funcao_id, cargo.quantidade - 1)}>
+                      <Minus className="w-3 h-3" />
+                    </Button>
+                    <span className="min-w-16 text-center">{cargo.quantidade} {cargo.quantidade > 1 ? 'pessoas' : 'pessoa'}</span>
+                    <Button size="icon" variant="outline" className="h-8 w-8"
+                      aria-label={`Mais uma pessoa em ${func?.nome}`} onClick={() => mudarQuantidade(cargo.funcao_id, cargo.quantidade + 1)}>
+                      <Plus className="w-3 h-3" />
+                    </Button>
+                    <Button size="icon" variant="ghost" className="h-8 w-8 ml-2 text-muted-foreground hover:text-destructive"
+                      aria-label={`Tirar ${func?.nome} do modelo`} onClick={() => removeCargo(cargo.funcao_id)}>
+                      <Trash2 className="w-3 h-3" />
+                    </Button>
+                  </div>
                 </div>
               );
             })}

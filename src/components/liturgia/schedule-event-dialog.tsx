@@ -7,8 +7,7 @@ import { Loader2, Plus } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { LiturgiaModelo } from '@/types/database';
 import { dataParaBD } from '@/lib/datas';
-import { faltaMigracao } from '@/lib/acoes';
-import { participantesDeSlots, slotsDoModelo } from '@/lib/participantes';
+import { criarCultos } from '@/lib/cultos';
 import { useChurch } from '@/components/church-provider';
 import { DatePicker } from '@/components/date-picker';
 import { Button } from '@/components/ui/button';
@@ -54,56 +53,17 @@ export function ScheduleEventDialog() {
 
     setLoading(true);
     try {
-      // 1. Create the event (retry without "hora" if the migration hasn't run yet)
-      const base = {
-        igreja_id: selectedChurchId,
-        data: dataParaBD(date),
-        titulo: customTitle.trim() || selectedModel.nome,
-        modelo_id: selectedModel.id,
-      };
-      let res = await supabase.from('dbEventos').insert([{ ...base, ...(hora ? { hora } : {}) }]).select().single();
-      if (res.error && hora && faltaMigracao(res.error)) {
-        res = await supabase.from('dbEventos').insert([base]).select().single();
-      }
-      if (res.error) throw res.error;
-      const eventData = res.data;
-
-      // 2. Copy the model items into the schedule
-      if (selectedModel.itens?.length) {
-        const linhas = selectedModel.itens.map((item, index) => ({
-          evento_id: eventData.id,
-          ordem: index + 1,
-          titulo: item.titulo,
-          tipo: item.tipo,
-          observacoes: item.instrucoes || null,
-          musica: item.musica_fixa || null,
-          duracao: item.duracao || null,
-          hora_fim_fixa: item.hora_fim_fixa || null,
-          pessoa_id: null,
-          participantes: item.tipo === 'seccao' ? [] : participantesDeSlots(slotsDoModelo(item)),
-        }));
-        let { error } = await supabase.from('dbEscalas').insert(linhas);
-        if (error && faltaMigracao(error)) {
-          // Before the participants migration: old single-person columns only
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          ({ error } = await supabase.from('dbEscalas').insert(linhas.map(({ participantes: _p, ...resto }) => resto)));
-        }
-        if (error) throw error;
-      }
-
-      // 3. Copy the model's staff roles
-      if (selectedModel.cargos?.length) {
-        const { error } = await supabase.from('dbEventoCargos').insert(
-          selectedModel.cargos.map(cargo => ({ evento_id: eventData.id, funcao_id: cargo.funcao_id }))
-        );
-        if (error) {
-          console.error('Error creating event roles:', error);
-          toast.warning('O culto foi criado, mas a equipa de apoio não foi copiada.');
-        }
-      }
+      const { eventos, semEquipa } = await criarCultos({
+        igrejaId: selectedChurchId,
+        modelo: selectedModel,
+        datas: [dataParaBD(date)],
+        hora,
+        titulo: customTitle,
+      });
+      if (semEquipa) toast.warning('O culto foi criado, mas a equipa de apoio não foi copiada.');
 
       setOpen(false);
-      router.push(`/liturgia/evento/${eventData.id}`);
+      router.push(`/liturgia/evento/${eventos[0].id}`);
     } catch (error) {
       console.error('Error scheduling event:', error);
       toast.error('Erro ao agendar o culto.');
