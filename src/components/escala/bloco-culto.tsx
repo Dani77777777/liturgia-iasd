@@ -50,7 +50,7 @@ export function BlocoCulto({ culto, cultos, funcoes, repetidas, aberto, onAbrir,
             {faltas.length > 0 ? (
                 <p className="flex items-start gap-2 font-bold text-amber-900">
                     <AlertCircle className="mt-1 h-5 w-5 shrink-0" />
-                    Falta escolher: {faltas.map(x => (x.faltam > 1 ? `${x.funcao.nome} (${x.faltam})` : x.funcao.nome)).join(', ')}
+                    Falta escolher: {faltas.map(x => ((x.funcao.minimo ?? 1) > 1 ? `${x.funcao.nome} (${x.faltam})` : x.funcao.nome)).join(', ')}
                 </p>
             ) : pedidas.length > 0 && (
                 <p className="flex items-center gap-2 font-bold text-green-800"><CheckCircle2 className="h-5 w-5 shrink-0" /> Completo</p>
@@ -78,7 +78,7 @@ export function BlocoCulto({ culto, cultos, funcoes, repetidas, aberto, onAbrir,
                 </>
             ) : (
                 <>
-                    <div className="grid gap-4 md:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]">
+                    <div className="grid gap-4 md:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]">
                         {visiveis.map(f => {
                             const marcados = cargos.filter(c => c.funcao_id === f.id && cargoPreenchido(c));
                             const faltam = pedidas.includes(f) ? quantosFaltam(culto, f) : 0;
@@ -88,7 +88,7 @@ export function BlocoCulto({ culto, cultos, funcoes, repetidas, aberto, onAbrir,
                                     {faltam > 0 && <p className="font-bold text-amber-900">{textoFaltam(faltam)}</p>}
                                     <ul className="space-y-2">
                                         {marcados.map(c => (
-                                            <li key={c.id} className="flex items-center justify-between gap-2 rounded-md bg-white py-1 pl-3">
+                                            <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-2 rounded-md bg-white py-1 pl-3">
                                                 <span className="min-w-0 break-words">
                                                     {nomeResponsavel(c)}
                                                     {c.substituto_id && <span className="block text-base text-zinc-700">em vez de {nomeOriginal(c)}</span>}

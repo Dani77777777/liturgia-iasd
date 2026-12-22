@@ -8,7 +8,7 @@ const letra = Atkinson_Hyperlegible({ subsets: ['latin'], weight: ['400', '700']
 export const LEGIVEL = cn(letra.className, 'text-lg');
 
 /** Big button, 56px or more. Sizes in rem, so they grow with the phone's text size. */
-export const BOTAO = 'h-auto min-h-14 px-5 py-2 text-lg whitespace-normal';
+export const BOTAO = 'h-auto min-h-14 max-w-full shrink px-5 py-2 text-lg whitespace-normal';
 
 export const CAMPO = 'h-auto min-h-14 w-full rounded-md border border-zinc-500 bg-background px-4 py-2 text-lg md:text-lg';
 

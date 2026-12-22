@@ -61,7 +61,7 @@ function EscalaTrimestre() {
         return (
             <>
                 {nomes.join(', ')}{nomes.length > 0 && falta && ' '}
-                {falta && <span className="inline-block rounded border-2 border-dashed border-amber-700 bg-amber-50 px-1.5 font-bold text-amber-950">{falta}</span>}
+                {falta && <span className="inline-block whitespace-nowrap rounded border-2 border-dashed border-amber-700 bg-amber-50 px-1.5 font-bold text-amber-950">{falta}</span>}
             </>
         );
     };

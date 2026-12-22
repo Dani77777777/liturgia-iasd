@@ -142,7 +142,7 @@ export function Avisar({ igrejaId, trimestre, hoje, cultos, funcoes, minhas, pod
 
     const ligacao = (x: (typeof lista)[number], texto: string, className?: string, principal = false) => (
         <Button asChild variant={principal ? 'default' : 'outline'} className={cn(BOTAO, className)}>
-            <a href={x.href} target="_blank" rel="noopener noreferrer" onClick={() => marcar(x)} aria-label={`${texto}: ${x.aviso.nome}`}>
+            <a href={x.href} target="_blank" rel="noopener noreferrer" onClick={() => marcar(x)} aria-label={principal ? undefined : `${texto}: ${x.aviso.nome}`}>
                 {principal && <MessageCircle className="h-6 w-6" />}{texto}
             </a>
         </Button>
@@ -201,7 +201,7 @@ export function Avisar({ igrejaId, trimestre, hoje, cultos, funcoes, minhas, pod
                                 )}
                                 {!teste.ligado && !x.telefone && <p className="text-zinc-700">Sem número: escolhes o contacto no WhatsApp</p>}
                             </div>
-                            {ligacao(x, x.aberto ? 'Abrir outra vez' : 'Avisar', 'flex-[1_0_auto] sm:flex-none')}
+                            {ligacao(x, x.aberto ? 'Abrir outra vez' : 'Avisar', 'flex-auto sm:flex-none')}
                         </div>
                         <details>
                             <summary className="flex min-h-14 cursor-pointer items-center font-bold underline underline-offset-4">Ver a mensagem e mais opções</summary>
@@ -219,7 +219,7 @@ export function Avisar({ igrejaId, trimestre, hoje, cultos, funcoes, minhas, pod
             </ul>
 
             <details className="rounded-xl border border-zinc-300 p-4">
-                <summary className="flex min-h-10 cursor-pointer items-center font-bold">Mais opções</summary>
+                <summary className="flex min-h-14 cursor-pointer items-center font-bold">Mais opções</summary>
                 <div className="mt-4 space-y-4">
                     <label className="flex min-h-14 cursor-pointer items-center gap-3 font-bold">
                         <input type="checkbox" className="h-7 w-7 shrink-0" checked={teste.ligado} onChange={e => mudarTeste({ ...teste, ligado: e.target.checked })} />

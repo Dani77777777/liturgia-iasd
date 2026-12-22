@@ -53,9 +53,9 @@ export function TelefoneDialog({ membroId, nome, telefone, onFechar, onMudou }: 
 
     return (
         <Dialog open onOpenChange={aberto => { if (!aberto) onFechar(); }}>
-            <DialogContent className={cn(LEGIVEL, 'max-h-[90dvh] overflow-y-auto')}>
+            <DialogContent showCloseButton={false} className={cn(LEGIVEL, 'max-h-[90dvh] overflow-y-auto')}>
                 <DialogHeader>
-                    <DialogTitle className="pr-8 text-2xl">Número de {nome}</DialogTitle>
+                    <DialogTitle className="text-2xl">Número de {nome}</DialogTitle>
                     <DialogDescription className="text-lg text-zinc-700">Guarda só números de quem aceitou receber avisos.</DialogDescription>
                 </DialogHeader>
                 <form id="form-telefone" onSubmit={e => { e.preventDefault(); guardar(); }}>

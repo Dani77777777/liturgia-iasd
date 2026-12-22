@@ -61,7 +61,7 @@ export default function EscalaPage() {
     <div className={cn(LEGIVEL, 'container mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-10')}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-bold">Escala do {nomeTrimestre(trimestre)}</h1>
-        <div className="flex w-full gap-2 sm:w-auto">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <Button variant="outline" className={cn(BOTAO, 'flex-1')} aria-label="Trimestre anterior" onClick={() => setTrimestre(t => mudarTrimestre(t, -1))}>
             <ArrowLeft className="h-5 w-5" /> Anterior
           </Button>
@@ -72,7 +72,7 @@ export default function EscalaPage() {
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b-2 border-zinc-300">
-        <div role="group" aria-label="O que queres fazer" className="flex">
+        <div role="group" aria-label="O que queres fazer" className="flex flex-wrap">
           {([['escala', 'Marcar pessoas'], ['avisar', 'Avisar']] as const).map(([valor, texto]) => (
             <button key={valor} type="button" aria-pressed={ver === valor} onClick={() => setVer(valor)}
               className={cn('-mb-0.5 min-h-14 border-b-4 px-4 font-bold focus-visible:outline-3 focus-visible:outline-blue-700',

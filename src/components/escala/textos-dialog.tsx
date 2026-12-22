@@ -55,9 +55,9 @@ export function TextosDialog({ igrejaId, textos, onFechar, onMudou }: Props) {
 
     return (
         <Dialog open onOpenChange={aberto => { if (!aberto) onFechar(); }}>
-            <DialogContent className={cn(LEGIVEL, 'max-h-[90dvh] overflow-y-auto sm:max-w-2xl')}>
+            <DialogContent showCloseButton={false} className={cn(LEGIVEL, 'max-h-[90dvh] overflow-y-auto sm:max-w-2xl')}>
                 <DialogHeader>
-                    <DialogTitle className="pr-8 text-2xl">O que as mensagens dizem</DialogTitle>
+                    <DialogTitle className="text-2xl">O que as mensagens dizem</DialogTitle>
                     <DialogDescription className="text-lg text-zinc-700">As palavras entre chavetas são trocadas pelos dados de cada pessoa.</DialogDescription>
                 </DialogHeader>
                 {caixa('trimestre', 'Aviso do trimestre', '{nome}, {trimestre}, {datas} e {assinatura}')}

@@ -31,9 +31,9 @@ export function EscolherPessoaDialog({ titulo, descricao, membros, ocupados, per
 
     return (
         <Dialog open onOpenChange={aberto => { if (!aberto) onFechar(); }}>
-            <DialogContent className={cn(LEGIVEL, 'flex max-h-[90dvh] flex-col gap-4 p-4 sm:p-6')}>
+            <DialogContent showCloseButton={false} className={cn(LEGIVEL, 'flex max-h-[90dvh] flex-col gap-4 p-4 sm:p-6')}>
                 <DialogHeader>
-                    <DialogTitle className="pr-8 text-2xl">{titulo}</DialogTitle>
+                    <DialogTitle className="text-2xl">{titulo}</DialogTitle>
                     <DialogDescription className="text-lg text-zinc-700 first-letter:uppercase">{descricao}</DialogDescription>
                 </DialogHeader>
                 <Input
@@ -65,6 +65,7 @@ export function EscolherPessoaDialog({ titulo, descricao, membros, ocupados, per
                         <li className="py-2 text-zinc-700">Não está na lista? Escreve o nome em cima.</li>
                     ))}
                 </ul>
+                <Button variant="outline" className={cn(BOTAO, 'shrink-0')} onClick={onFechar}>Cancelar</Button>
             </DialogContent>
         </Dialog>
     );

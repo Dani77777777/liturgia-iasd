@@ -75,7 +75,7 @@ function Painel({ children }: { children: React.ReactNode }) {
   return (
     <>
         <header className="border-b bg-background/95 backdrop-blur sticky top-0 z-50 print:hidden">
-            <div className="container mx-auto px-4 h-14 flex items-center justify-between gap-4">
+            <div className="container mx-auto px-4 min-h-14 flex flex-wrap items-center justify-between gap-x-4">
                 <div className="flex items-center gap-6">
                     <Link href="/" className="font-bold text-lg flex items-center gap-2 whitespace-nowrap">
                         Liturgia IASD
