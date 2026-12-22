@@ -115,6 +115,8 @@ function AgendaContent() {
   };
 
   const { titulo, descricao, vazio } = VISTAS[vista];
+  // "Ao vivo" (where the desktop app starts) goes straight to the controls.
+  const destino = (evento: Evento) => `/liturgia/${vista === 'hoje' ? 'evento' : 'culto'}/${evento.id}`;
 
   return (
     <div className="container mx-auto py-10 px-4">
@@ -126,7 +128,7 @@ function AgendaContent() {
         {permissoes.editar && <ScheduleEventDialog />}
       </div>
 
-      <div className="flex items-center gap-1 mb-6 bg-muted/50 p-1 rounded-lg w-fit">
+      <div className="flex flex-wrap items-center gap-1 mb-6 bg-muted/50 p-1 rounded-lg w-fit">
         <Button variant={vista === 'hoje' ? 'secondary' : 'ghost'} size="sm" onClick={() => setView('hoje')} className="gap-2">
           <Zap className="h-4 w-4" /> Ao vivo
         </Button>
@@ -163,7 +165,7 @@ function AgendaContent() {
                 {grupo.eventos.map((evento) => (
                   <Card key={evento.id} className="group hover:border-primary/50 transition-colors">
                     <div className="flex items-center p-4 md:p-6 justify-between gap-2">
-                      <Link href={`/liturgia/evento/${evento.id}`} className="flex-1 space-y-1 min-w-0">
+                      <Link href={destino(evento)} className="flex-1 space-y-1 min-w-0">
                         <p className="text-sm font-medium leading-none text-muted-foreground">
                           {formatarDataEvento(evento.data)}
                           {evento.hora && <> · {evento.hora.slice(0, 5)}</>}
@@ -178,13 +180,13 @@ function AgendaContent() {
 
                       <div className="flex items-center gap-1">
                         <Button asChild variant="ghost" className="hidden sm:inline-flex group-hover:bg-primary/5 group-hover:text-primary">
-                          <Link href={`/liturgia/evento/${evento.id}`}>
-                            Ver escala <ChevronRight className="ml-2 h-4 w-4" />
+                          <Link href={destino(evento)}>
+                            Ver culto <ChevronRight className="ml-2 h-4 w-4" />
                           </Link>
                         </Button>
                         {permissoes.abrirEditar && (
                           <Button asChild variant="ghost" size="icon" title="Editar">
-                            <Link href={`/liturgia/evento/${evento.id}/editar`}><Pencil className="h-4 w-4" /></Link>
+                            <Link href={`/liturgia/culto/${evento.id}`}><Pencil className="h-4 w-4" /></Link>
                           </Button>
                         )}
                         {permissoes.editar && (

@@ -63,7 +63,7 @@ export function ScheduleEventDialog() {
       if (semEquipa) toast.warning('O culto foi criado, mas a equipa de apoio não foi copiada.');
 
       setOpen(false);
-      router.push(`/liturgia/evento/${eventos[0].id}`);
+      router.push(`/liturgia/culto/${eventos[0].id}`);
     } catch (error) {
       console.error('Error scheduling event:', error);
       toast.error('Erro ao agendar o culto.');

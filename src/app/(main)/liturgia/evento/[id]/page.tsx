@@ -239,7 +239,7 @@ export default function EventoViewPage() {
           </Button>
           {permissoes.abrirEditar && (
             <Button variant="default" asChild className="gap-2">
-              <Link href={`/liturgia/evento/${id}/editar`}>
+              <Link href={`/liturgia/culto/${id}`}>
                 <Edit3 className="w-4 h-4" />
                 <span className="hidden sm:inline">Editar</span>
               </Link>
@@ -459,7 +459,7 @@ export default function EventoViewPage() {
 
         {escala.length === 0 && (
           <div className="text-center py-16 border-2 border-dashed rounded-lg text-muted-foreground">
-            Esta escala ainda não tem itens. {permissoes.editar && <Link className="underline" href={`/liturgia/evento/${id}/editar`}>Adicionar itens</Link>}
+            Esta escala ainda não tem itens. {permissoes.editar && <Link className="underline" href={`/liturgia/culto/${id}`}>Adicionar itens</Link>}
           </div>
         )}
       </div>
