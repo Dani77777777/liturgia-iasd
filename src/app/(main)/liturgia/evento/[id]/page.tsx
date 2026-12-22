@@ -10,7 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { EscalaItem, EventoCargo, Participante } from '@/types/database';
 import { cn } from '@/lib/utils';
 import { formatarDataEvento } from '@/lib/datas';
-import { formatarTempoItem, indiceAnterior, indiceAtual, indiceSeguinte, nomeOriginal } from '@/lib/escala';
+import { formatarTempoItem, indiceAnterior, indiceAtual, indiceSeguinte, juntosPorFuncao, nomeOriginal } from '@/lib/escala';
 import { guardarParticipantes, participantesDoItem, resolverParticipantes } from '@/lib/participantes';
 import { definirItemAtual } from '@/lib/acoes';
 import { useEvento } from '@/hooks/use-evento';
@@ -257,7 +257,7 @@ export default function EventoViewPage() {
               <User className="h-6 w-6 text-primary" /> Equipa de Apoio
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {cargos.map(cargo => {
+              {juntosPorFuncao(cargos).map(cargo => {
                 const modo = modoCargo(cargo);
                 return (
                 <Card key={cargo.id} className="overflow-hidden border shadow-sm hover:shadow-md transition-shadow">

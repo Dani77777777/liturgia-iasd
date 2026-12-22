@@ -29,6 +29,11 @@ export function equipaPorFuncao(cargos: EventoCargo[]): { id: number; nome: stri
     }));
 }
 
+/** Same team with the people of each role together, roles in the order they first appear. */
+export function juntosPorFuncao(cargos: EventoCargo[]): EventoCargo[] {
+    return equipaPorFuncao(cargos).flatMap(f => cargos.filter(c => c.funcao_id === f.id));
+}
+
 export const isSeccao = (item: Pick<EscalaItem, 'tipo'>) => item.tipo === 'seccao';
 
 export function indiceAtual(escala: EscalaItem[]): number {
