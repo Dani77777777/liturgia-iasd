@@ -22,12 +22,12 @@ export function ChurchSelector() {
             value={selectedChurchId?.toString()}
             onValueChange={(val) => setChurchId(parseInt(val))}
         >
-            <SelectTrigger className="w-[130px] sm:w-[200px] bg-background" aria-label="Igreja">
+            <SelectTrigger className="max-w-full bg-background text-lg data-[size=default]:h-auto data-[size=default]:min-h-12" aria-label="Igreja">
                 <SelectValue placeholder="Selecione a igreja" />
             </SelectTrigger>
             <SelectContent>
                 {igrejas.map(igreja => (
-                    <SelectItem key={igreja.id} value={igreja.id.toString()}>
+                    <SelectItem key={igreja.id} className="min-h-12 text-lg" value={igreja.id.toString()}>
                         {igreja.local}
                     </SelectItem>
                 ))}

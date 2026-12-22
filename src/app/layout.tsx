@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Atkinson_Hyperlegible, Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import "./globals.css";
 import { ConfirmProvider } from "@/components/confirm-provider";
@@ -12,6 +12,14 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+});
+
+// Only the app uses it (globals.css), so the projection doesn't wait for it.
+const atkinson = Atkinson_Hyperlegible({
+  variable: "--font-atkinson",
+  subsets: ["latin"],
+  weight: ["400", "700"],
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -27,12 +35,12 @@ export default function RootLayout({
   return (
     <html lang="pt-PT">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen flex flex-col`}
+        className={`${geistSans.variable} ${geistMono.variable} ${atkinson.variable} antialiased min-h-screen flex flex-col`}
       >
         <ConfirmProvider>
           {children}
         </ConfirmProvider>
-        <Toaster theme="light" richColors position="top-center" closeButton />
+        <Toaster theme="light" richColors position="top-center" closeButton mobileOffset={{ top: 16, bottom: "5.5rem" }} />
       </body>
     </html>
   );

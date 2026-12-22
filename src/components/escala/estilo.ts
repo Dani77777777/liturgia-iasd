@@ -13,6 +13,8 @@ export const BOTAO = 'h-auto min-h-14 max-w-full shrink px-5 py-2 text-lg whites
 export const CAMPO = 'h-auto min-h-14 w-full rounded-md border border-zinc-500 bg-background px-4 py-2 text-lg md:text-lg';
 
 const TOAST = {
+    // At the top it would cover "Voltar"
+    position: 'bottom-center' as const,
     duration: 10000,
     className: `${letra.className} !text-base`,
     classNames: { actionButton: '!h-12 !px-4 !text-base !font-bold' },
