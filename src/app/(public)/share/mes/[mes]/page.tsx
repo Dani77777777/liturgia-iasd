@@ -3,14 +3,13 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { format } from 'date-fns';
-import { toast } from 'sonner';
-import { Copy, Loader2, Printer } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { carregarCultos, CultoCompleto } from '@/lib/consultas';
 import { dataParaBD, formatarDataEvento, LOCALE } from '@/lib/datas';
 import { equipaPorFuncao, nomesDaFuncao } from '@/lib/escala';
 import { nomesDoItem } from '@/lib/participantes';
-import { Button } from '@/components/ui/button';
+import { FolhaEscala } from '@/components/share/folha-escala';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 
@@ -70,56 +69,20 @@ function ExportarMes() {
     if (!cultos) return <div className="flex h-screen items-center justify-center"><Loader2 className="animate-spin h-8 w-8 text-zinc-500" /></div>;
 
     const titulo = `Escalas — ${nomeMes}${igreja ? ` (${igreja})` : ''}`;
-    const funcoes = funcoesDoMes(cultos);
-
-    const copiar = async () => {
-        await navigator.clipboard.writeText(textoWhatsApp(titulo, cultos, comOrdem));
-        toast.success('Copiado. Cole no WhatsApp.');
-    };
 
     return (
-        <div className="min-h-screen bg-white text-zinc-900 p-6 max-w-6xl mx-auto">
-            <style>{`@page { size: A4 landscape; margin: 12mm; }`}</style>
-
-            <div className="print:hidden mb-6 flex flex-wrap justify-end items-center gap-3 border-b pb-3">
-                <div className="flex items-center gap-2 mr-auto">
-                    <Switch id="ordem" checked={comOrdem} onCheckedChange={setComOrdem} />
-                    <Label htmlFor="ordem">Incluir a ordem de cada culto</Label>
-                </div>
-                <Button variant="outline" size="sm" onClick={copiar}><Copy className="h-4 w-4 mr-2" /> Copiar para WhatsApp</Button>
-                <Button size="sm" onClick={() => window.print()}><Printer className="h-4 w-4 mr-2" /> Imprimir / PDF</Button>
-            </div>
-
-            <h1 className="text-2xl font-bold mb-4 first-letter:uppercase">{titulo}</h1>
-
-            {cultos.length === 0 ? (
-                <p className="text-zinc-500">Não há cultos neste mês.</p>
-            ) : (
-                <table className="w-full border-collapse text-sm">
-                    <thead>
-                        <tr className="bg-zinc-100">
-                            <th className="border border-zinc-300 px-2 py-1.5 text-left">Data</th>
-                            <th className="border border-zinc-300 px-2 py-1.5 text-left">Culto</th>
-                            {funcoes.map(f => <th key={f.id} className="border border-zinc-300 px-2 py-1.5 text-left">{f.nome}</th>)}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {cultos.map(c => (
-                            <tr key={c.evento.id} className="break-inside-avoid">
-                                <td className="border border-zinc-300 px-2 py-1.5 whitespace-nowrap">
-                                    {formatarDataEvento(c.evento.data, "EEE d/MM")}{c.evento.hora && ` ${c.evento.hora.slice(0, 5)}`}
-                                </td>
-                                <td className="border border-zinc-300 px-2 py-1.5">{c.evento.titulo}</td>
-                                {funcoes.map(f => {
-                                    const temLugar = c.cargos.some(x => x.funcao_id === f.id);
-                                    return <td key={f.id} className="border border-zinc-300 px-2 py-1.5">{temLugar ? (nomesDaFuncao(c.cargos, f.id).join(', ') || '—') : ''}</td>;
-                                })}
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            )}
-
+        <FolhaEscala
+            titulo={titulo}
+            funcoes={funcoesDoMes(cultos)}
+            cultos={cultos}
+            celula={(c, id) => (c.cargos.some(x => x.funcao_id === id) ? nomesDaFuncao(c.cargos, id).join(', ') || '—' : null)}
+            vazio="Não há cultos neste mês."
+            textoWhatsApp={() => textoWhatsApp(titulo, cultos, comOrdem)}
+            opcoes={<>
+                <Switch id="ordem" checked={comOrdem} onCheckedChange={setComOrdem} />
+                <Label htmlFor="ordem">Incluir a ordem de cada culto</Label>
+            </>}
+        >
             {comOrdem && cultos.map(c => (
                 <section key={c.evento.id} className="mt-8 break-inside-avoid">
                     <h2 className="font-bold border-b-2 border-zinc-900 mb-2">
@@ -132,9 +95,7 @@ function ExportarMes() {
                     </ol>
                 </section>
             ))}
-
-            <p className="mt-8 text-xs text-zinc-400 print:mt-4">Gerado em {new Date().toLocaleDateString('pt-PT')}</p>
-        </div>
+        </FolhaEscala>
     );
 }
 
