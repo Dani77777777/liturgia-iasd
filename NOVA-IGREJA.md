@@ -41,11 +41,11 @@ App (Windows/Mac): a mesma para todos; em Definições › Igreja / site escolhe
 3. Deve aparecer *Success. No rows returned*. Pode correr-se outra vez sem problema, porque o script não apaga nada.
 
 > [!IMPORTANT]
-> **Não** se corre também o que está em `supabase/migrations/`: o `instalacao-nova.sql` já inclui tudo até 27/12/2026, com a escrita fechada a quem não tem login.
+> **Não** se corre também o que está em `supabase/migrations/`: o `instalacao-nova.sql` já inclui tudo até 28/12/2026, com a escrita fechada a quem não tem login.
 
 ## 3. Acrescentar a igreja (ou igrejas)
 
-No fim do script há um bloco **10. Igrejas**. Há duas formas de o usar:
+No fim do script há um bloco **12. Igrejas**. Há duas formas de o usar:
 
 - **SQL Editor:** colar e correr com o nome certo:
   ```sql
@@ -144,10 +144,11 @@ O login não fica guardado: a app pede-o sempre que se abre, e o site uma vez po
 Abrir `https://liturgia-<igreja>.vercel.app`, entrar e, com a igreja certa escolhida no topo:
 
 1. **Membros:** acrescentar os membros (nome completo) e, se quiserem, a alcunha para o OBS.
-2. **Funções:** criar as funções (Pregador, Diácono, Som, Projeção…).
+2. **Funções:** criar as funções (Pregador, Diáconos, Som, Projeção…). Em cada uma dizer se aparece na escala geral, quantas pessoas são precisas por culto e a ordem.
 3. **Projeção:** cores e logótipo do ecrã da tribuna.
 4. **Modelos:** criar o modelo do culto (itens, durações, funções).
 5. **Agenda:** agendar o primeiro culto a partir do modelo e preencher a escala.
+6. **Escala:** criar os cultos do trimestre, marcar as pessoas e avisá-las pelo WhatsApp. O site só abre o WhatsApp com a mensagem escrita: quem envia é a pessoa, com o seu número.
 
 ## 8. App para Windows ou Mac (nos computadores do som/projeção)
 
@@ -182,6 +183,7 @@ O código do site atualiza-se sozinho em todos os sites a cada `git push` para a
 - Para mudar dados é preciso login e um papel na igreja. Quem manda são as regras da base de dados; o site só esconde o que a pessoa não pode usar.
 - As páginas `/share/…` (QR code) e `/present/…` são públicas de propósito, e só mostram.
 - A app de computador trabalha sem login. Por isso continuam abertos o item que está "no ar" e a mensagem à tribuna, só nos cultos de 7 dias antes a 7 dias depois de hoje.
+- Os números de telefone ficam numa tabela à parte (`dbLiturgiaTelefones`), sem leitura para quem não tem login. Administradores e editores veem os da sua igreja; o responsável só os de quem está marcado nas suas funções. Guardar só os de quem aceitou receber avisos.
 - A lista de membros ainda pode ser lida por quem souber o endereço da base de dados.
 - Quem deixa a equipa: **Acessos › Tirar acesso**. Para apagar mesmo a conta, no Supabase em **Authentication › Users**.
 
@@ -196,6 +198,7 @@ Só para instalações criadas antes de 27/12/2026. Os ficheiros estão em `supa
 6. Testar logo com a app de computador: mudar de item, mensagem à tribuna, projetar, sincronizar offline.
 7. Se alguma coisa falhar, correr `20261227_reabrir_escrita.sql`: volta tudo ao que era. Para fechar de novo, repetir o passo 5.
 8. Quando nenhum outro programa escrever nos membros sem login (no Supabase original, a Comissão de Nomeações, que já terminou): correr `20261227_fechar_membros.sql` e pôr `NEXT_PUBLIC_EDITAR_MEMBROS=true` na Vercel.
+9. Correr `20261228_escala_geral.sql` (escala geral e avisos). A tabela dos telefones só é criada com os passos 5 e 8 feitos; se foi corrido antes, correr outra vez. O resultado diz se ficou tudo criado.
 
 ### Instalações existentes
 
