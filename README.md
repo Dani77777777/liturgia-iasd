@@ -15,6 +15,7 @@ bun run build
 
 Variáveis em `.env.local`: `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 Opcional: `NEXT_PUBLIC_EDITAR_MEMBROS=true` para gerir os membros na página Membros (só em instalações novas).
+Opcional: `AJUDA_NOME` e `AJUDA_TELEFONE`, a pessoa a quem pedir ajuda. Só aparecem na página Ajuda, a quem entrou.
 
 ## Outras igrejas
 

@@ -15,6 +15,7 @@ const MENU = [
     { href: '/', label: 'Início', dentro: ['/'] },
     { href: '/liturgia/agenda', label: 'Cultos', dentro: ['/liturgia/agenda', '/liturgia/evento'] },
     { href: '/liturgia/escala', label: 'Escala', dentro: ['/liturgia/escala'] },
+    { href: '/ajuda', label: 'Ajuda', dentro: ['/ajuda'] },
 ];
 const DEFINICOES = ['/definicoes', '/configuracoes', '/liturgia/modelos'];
 

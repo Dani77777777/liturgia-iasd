@@ -58,6 +58,9 @@ function EntrarForm() {
           <p className="text-center text-sm">
             <Link href="/definir-palavra-passe" className="text-muted-foreground underline hover:text-foreground">Esqueci-me da palavra-passe</Link>
           </p>
+          <p className="text-center text-sm">
+            <Link href="/entrar/ajuda" className="text-muted-foreground underline hover:text-foreground">Não consigo entrar</Link>
+          </p>
         </form>
       </CardContent>
     </Card>
