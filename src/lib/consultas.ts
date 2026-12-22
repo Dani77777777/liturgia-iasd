@@ -11,12 +11,13 @@ export interface CultoCompleto {
 
 /**
  * Services of a church between two dates ('yyyy-MM-dd', inclusive), each with
- * its schedule and team. `limite` caps the number of services.
+ * its schedule and team. `limite` caps the number of services, after leaving
+ * out the first `saltar`.
  */
-export async function carregarCultos(igrejaId: number, desde: string, ate?: string, limite?: number): Promise<CultoCompleto[]> {
-    let q = supabase.from('dbEventos').select('*').eq('igreja_id', igrejaId).gte('data', desde).order('data');
+export async function carregarCultos(igrejaId: number, desde: string, ate?: string, limite?: number, saltar = 0): Promise<CultoCompleto[]> {
+    let q = supabase.from('dbEventos').select('*').eq('igreja_id', igrejaId).gte('data', desde).order('data').order('id');
     if (ate) q = q.lte('data', ate);
-    if (limite) q = q.limit(limite);
+    if (limite) q = q.range(saltar, saltar + limite - 1);
     const { data: eventos, error } = await q;
     if (error) throw error;
     if (!eventos?.length) return [];

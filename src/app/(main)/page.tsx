@@ -11,15 +11,17 @@ import { Atalho, PRINCIPAL } from '@/components/simples/pecas';
 import { Button } from '@/components/ui/button';
 import { carregarCultos, CultoCompleto, funcoesDaIgreja } from '@/lib/consultas';
 import { dataParaBD, formatarDataEvento, parseDataEvento } from '@/lib/datas';
-import { diaDoCulto, funcoesDaEscala, funcoesPedidas } from '@/lib/escala-geral';
-import { gruposDoCulto, linhasEmFalta, resumoDasFaltas } from '@/lib/linhas';
+import { diaDoCulto } from '@/lib/escala-geral';
+import { faltasDoCulto, resumoDasFaltas } from '@/lib/linhas';
 import { cn } from '@/lib/utils';
 import { Funcao } from '@/types/database';
 
 interface Proximo {
   igrejaId: number;
   culto: CultoCompleto | null;
-  pedidas: Funcao[];
+  /** Of that day, to tell which one is the main service. */
+  doDia: CultoCompleto[];
+  funcoes: Funcao[];
   erro?: boolean;
 }
 
@@ -36,8 +38,7 @@ async function carregarProximo(igrejaId: number): Promise<Proximo> {
   const dia = cultos[0] && diaDoCulto(cultos[0]);
   const doDia = cultos.filter(c => diaDoCulto(c) === dia)
     .sort((a, b) => (a.evento.hora ?? '99').localeCompare(b.evento.hora ?? '99') || a.evento.id - b.evento.id);
-  const culto = doDia[0] ?? null;
-  return { igrejaId, culto, pedidas: culto ? funcoesPedidas(culto, doDia, funcoesDaEscala(funcoes)) : [] };
+  return { igrejaId, culto: doDia[0] ?? null, doDia, funcoes };
 }
 
 export default function InicioPage() {
@@ -53,7 +54,7 @@ export default function InicioPage() {
       novo = await carregarProximo(selectedChurchId);
     } catch (e) {
       console.error('Erro ao carregar o próximo culto:', e);
-      novo = { igrejaId: selectedChurchId, culto: null, pedidas: [], erro: true };
+      novo = { igrejaId: selectedChurchId, culto: null, doDia: [], funcoes: [], erro: true };
     }
     // Losing the connection for a moment keeps what is on the screen.
     setCarregado(atual => (novo.erro && atual?.igrejaId === novo.igrejaId && !atual.erro ? atual : novo));
@@ -73,7 +74,7 @@ export default function InicioPage() {
   const evento = proximo?.culto?.evento;
   const nome = (acessos.find(a => a.igreja_id === selectedChurchId)?.nome ?? '').trim().split(/\s+/)[0];
 
-  const faltam = proximo?.culto ? linhasEmFalta(gruposDoCulto(proximo.culto.escala, proximo.culto.cargos, proximo.pedidas), permissoes) : [];
+  const faltam = proximo?.culto ? faltasDoCulto(proximo.culto, proximo.doDia, proximo.funcoes, permissoes) : [];
   const hoje = !!evento && isToday(parseDataEvento(evento.data));
   // The main button when there is nothing to fill in: on the day, or for whoever only runs the service.
   const comecar = !faltam.length && permissoes.aoVivo && (hoje || !permissoes.abrirEditar);
@@ -93,7 +94,7 @@ export default function InicioPage() {
         <div className="space-y-4">
           <h2 className="text-3xl font-bold">Ainda não há nenhum culto marcado</h2>
           {permissoes.editar && (
-            <Button asChild variant="outline" className={cn(PRINCIPAL, 'text-primary sm:w-auto')}><Link href="/liturgia/agenda">Marcar um culto</Link></Button>
+            <Button asChild variant="outline" className={cn(PRINCIPAL, 'text-primary sm:w-auto')}><Link href="/liturgia/agenda/novo">Criar um culto</Link></Button>
           )}
         </div>
       );

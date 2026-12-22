@@ -1,225 +1,186 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams, useRouter } from 'next/navigation';
-import { format, isToday } from 'date-fns';
-import { toast } from 'sonner';
-import { CalendarIcon, ChevronRight, Trash2, CalendarDays, Zap, History, Pencil, Loader2 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
-import { Evento } from '@/types/database';
-import { dataParaBD, formatarDataEvento, LOCALE, parseDataEvento } from '@/lib/datas';
-import { useChurch } from '@/components/church-provider';
+import { useSearchParams } from 'next/navigation';
+import { isToday } from 'date-fns';
+import { Loader2 } from 'lucide-react';
 import { usePermissoes } from '@/components/auth-provider';
-import { useConfirmar } from '@/components/confirm-provider';
-import { ScheduleEventDialog } from '@/components/liturgia/schedule-event-dialog';
+import { useChurch } from '@/components/church-provider';
+import { avisoErro, BOTAO } from '@/components/escala/estilo';
 import { CalendarioMensal } from '@/components/liturgia/calendario-mensal';
+import { Falta, PAGINA, PRINCIPAL, SO_TEXTO, Voltar } from '@/components/simples/pecas';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { carregarCultos, CultoCompleto, funcoesDaIgreja } from '@/lib/consultas';
+import { dataParaBD, formatarDataEvento, parseDataEvento } from '@/lib/datas';
+import { faltasDoCulto } from '@/lib/linhas';
+import { supabase } from '@/lib/supabase';
+import { cn } from '@/lib/utils';
+import { Evento, Funcao } from '@/types/database';
 
-type Vista = 'hoje' | 'escalas' | 'anteriores' | 'calendario';
+/** 'hoje' is what the desktop app opens. Any other old value shows the next ones. */
+type Vista = 'proximos' | 'hoje' | 'anteriores' | 'calendario';
+const lerVista = (v: string | null): Vista => (v === 'hoje' || v === 'anteriores' || v === 'calendario' ? v : 'proximos');
 
-const POR_PAGINA = 30;
+const POR_PAGINA = 20;
+const CAIXA = 'rounded-2xl border-2 bg-card outline-none hover:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/60';
 
-const VISTAS: Record<Vista, { titulo: string; descricao: string; vazio: string }> = {
-  hoje: { titulo: 'Ao vivo — hoje', descricao: 'Cultos de hoje.', vazio: 'Não há cultos agendados para hoje.' },
-  escalas: { titulo: 'Próximos cultos', descricao: 'Cultos de hoje em diante.', vazio: 'Não há cultos agendados.' },
-  anteriores: { titulo: 'Cultos anteriores', descricao: 'Histórico de cultos, do mais recente para o mais antigo.', vazio: 'Ainda não há cultos anteriores.' },
-  calendario: { titulo: 'Calendário', descricao: 'Vista do mês. Use "Exportar mês" para imprimir, guardar em PDF ou enviar por WhatsApp.', vazio: '' },
-};
-
-function lerVista(v: string | null): Vista {
-  return v === 'hoje' || v === 'anteriores' || v === 'calendario' ? v : 'escalas'; // 'todas' (old links) → próximos
-}
-
-/** Groups consecutive events by "month year" for section headers. */
-function agruparPorMes(eventos: Evento[]) {
-  const grupos: { mes: string; eventos: Evento[] }[] = [];
-  for (const e of eventos) {
-    const mes = format(parseDataEvento(e.data), "MMMM 'de' yyyy", { locale: LOCALE });
-    const ultimo = grupos[grupos.length - 1];
-    if (ultimo?.mes === mes) ultimo.eventos.push(e);
-    else grupos.push({ mes, eventos: [e] });
+/** Services one after another, with the month above the first of each. */
+function porMes<T>(lista: T[], evento: (x: T) => Evento) {
+  const grupos: { mes: string; lista: T[] }[] = [];
+  for (const x of lista) {
+    const mes = formatarDataEvento(evento(x).data, "MMMM 'de' yyyy");
+    if (grupos[grupos.length - 1]?.mes === mes) grupos[grupos.length - 1].lista.push(x);
+    else grupos.push({ mes, lista: [x] });
   }
   return grupos;
 }
 
-function AgendaContent() {
-  const [eventos, setEventos] = useState<Evento[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [temMais, setTemMais] = useState(false);
-  const [aCarregarMais, setACarregarMais] = useState(false);
-  const { selectedChurchId } = useChurch();
-  const permissoes = usePermissoes(selectedChurchId);
-  const confirmar = useConfirmar();
-  const searchParams = useSearchParams();
-  const router = useRouter();
+function Linha({ evento, href, children }: { evento: Evento; href: string; children?: ReactNode }) {
+  return (
+    <Link href={href} className={cn(CAIXA, 'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3')}>
+      <span className="min-w-0 flex-1 basis-48 wrap-anywhere">
+        <b className="block text-xl first-letter:uppercase">{isToday(parseDataEvento(evento.data)) ? `Hoje, ${formatarDataEvento(evento.data, "d 'de' MMMM")}` : formatarDataEvento(evento.data)}</b>
+        <span className="block text-muted-foreground">{evento.titulo || 'Culto'}{evento.hora && `, às ${evento.hora.slice(0, 5)}`}</span>
+      </span>
+      {children}
+    </Link>
+  );
+}
 
-  const vista = lerVista(searchParams.get('view'));
+/** Loads page after page; starts over when `ler` changes. */
+function usePaginas<T>(ler: (saltar: number) => Promise<T[]>) {
+  const [resultado, setResultado] = useState<{ ler: typeof ler; lista: T[]; mais: boolean; erro?: boolean } | null>(null);
+  const [aLer, setALer] = useState(false);
 
-  const carregar = async (desde = 0) => {
-    if (!selectedChurchId) return;
-    const hoje = dataParaBD(new Date());
-    let query = supabase.from('dbEventos').select('*').eq('igreja_id', selectedChurchId);
-
-    if (vista === 'hoje') query = query.eq('data', hoje).order('data');
-    else if (vista === 'escalas') query = query.gte('data', hoje).order('data', { ascending: true });
-    else query = query.lt('data', hoje).order('data', { ascending: false }).range(desde, desde + POR_PAGINA - 1);
-
-    const { data, error } = await query;
-    if (error) {
-      toast.error('Erro ao carregar a agenda.');
-      return;
+  const carregar = useCallback(async (antes: T[]) => {
+    setALer(true);
+    try {
+      const nova = await ler(antes.length);
+      setResultado({ ler, lista: [...antes, ...nova], mais: nova.length === POR_PAGINA });
+    } catch (e) {
+      console.error('Erro ao carregar os cultos:', e);
+      if (antes.length) avisoErro('Não foi possível ver mais. Verifica a ligação à internet e tenta outra vez.');
+      else setResultado({ ler, lista: [], mais: false, erro: true });
     }
-    const lista = data || [];
-    setEventos(prev => (desde === 0 ? lista : [...prev, ...lista]));
-    setTemMais(vista === 'anteriores' && lista.length === POR_PAGINA);
-  };
+    setALer(false);
+  }, [ler]);
 
   useEffect(() => {
-    if (!selectedChurchId || vista === 'calendario') return; // the calendar loads its own month
-    setLoading(true);
-    carregar(0).finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedChurchId, vista]);
+    const t = setTimeout(() => carregar([]), 0);
+    return () => clearTimeout(t);
+  }, [carregar]);
 
-  const carregarMais = async () => {
-    setACarregarMais(true);
-    await carregar(eventos.length);
-    setACarregarMais(false);
+  const atual = resultado?.ler === ler ? resultado : null;
+  return { lista: atual?.lista ?? null, erro: !!atual?.erro, mais: !!atual?.mais, aLer, verMais: () => carregar(atual?.lista ?? []), tentar: () => carregar([]) };
+}
+
+function Estado({ p, vazio, children }: { p: ReturnType<typeof usePaginas>; vazio: string; children: ReactNode }) {
+  if (!p.lista) return <Loader2 className="mx-auto my-12 size-8 animate-spin" aria-label="A carregar" />;
+  if (p.erro) {
+    return (
+      <div className="space-y-3">
+        <p>Não foi possível ver os cultos. Verifica a ligação à internet e tenta outra vez.</p>
+        <Button variant="outline" className={BOTAO} disabled={p.aLer} onClick={p.tentar}>Tentar outra vez</Button>
+      </div>
+    );
+  }
+  if (!p.lista.length) return <p className="rounded-xl bg-secondary px-4 py-5 text-xl text-foreground">{vazio}</p>;
+  return (
+    <>
+      {children}
+      {p.mais && <Button variant="outline" className={cn(BOTAO, 'w-full')} disabled={p.aLer} onClick={p.verMais}>{p.aLer ? 'A carregar…' : 'Ver mais cultos'}</Button>}
+    </>
+  );
+}
+
+/** From today on, each with what is still missing. */
+function Proximos({ igrejaId, soHoje }: { igrejaId: number; soHoje: boolean }) {
+  const permissoes = usePermissoes(igrejaId);
+  const ler = useCallback(async (saltar: number) => {
+    const hoje = dataParaBD(new Date());
+    const [cultos, funcoes] = await Promise.all([carregarCultos(igrejaId, hoje, soHoje ? hoje : undefined, POR_PAGINA, saltar), funcoesDaIgreja(igrejaId)]);
+    return cultos.map(c => ({ ...c, funcoes }));
+  }, [igrejaId, soHoje]);
+  const p = usePaginas<CultoCompleto & { funcoes: Funcao[] }>(ler);
+
+  const linha = (c: CultoCompleto & { funcoes: Funcao[] }) => {
+    const faltam = faltasDoCulto(c, p.lista ?? [], c.funcoes, permissoes).length;
+    const hoje = isToday(parseDataEvento(c.evento.data));
+    return (
+      <li key={c.evento.id} className="space-y-2">
+        <Linha evento={c.evento} href={soHoje ? `/liturgia/evento/${c.evento.id}` : `/liturgia/evento/${c.evento.id}/culto`}>
+          {permissoes.abrirEditar && (faltam ? <Falta>{faltam === 1 ? 'Falta 1' : `Faltam ${faltam}`}</Falta> : <b className="text-sucesso">Está completo</b>)}
+        </Linha>
+        {hoje && permissoes.aoVivo && (
+          <Button asChild className="h-auto min-h-16 w-full max-w-full shrink rounded-xl bg-sucesso px-5 py-3 text-xl font-bold whitespace-normal text-white hover:bg-sucesso/90">
+            <Link href={`/liturgia/evento/${c.evento.id}`}>Começar o culto</Link>
+          </Button>
+        )}
+      </li>
+    );
   };
-
-  const deleteEvent = async (evento: Evento) => {
-    const ok = await confirmar({
-      titulo: 'Apagar este culto?',
-      descricao: `"${evento.titulo}" e toda a sua escala serão apagados permanentemente.`,
-      confirmar: 'Apagar',
-      destrutivo: true,
-    });
-    if (!ok) return;
-
-    const { error } = await supabase.from('dbEventos').delete().eq('id', evento.id);
-    if (error) {
-      console.error('Error deleting event:', error);
-      toast.error('Erro ao apagar o culto.');
-      return;
-    }
-    setEventos(prev => prev.filter(e => e.id !== evento.id));
-    toast.success('Culto apagado.');
-  };
-
-  const setView = (view: Vista) => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set('view', view);
-    router.push(`/liturgia/agenda?${params.toString()}`);
-  };
-
-  const { titulo, descricao, vazio } = VISTAS[vista];
-  // "Ao vivo" (where the desktop app starts) goes straight to the controls.
-  const destino = (evento: Evento) => `/liturgia/${vista === 'hoje' ? 'evento' : 'culto'}/${evento.id}`;
 
   return (
-    <div className="container mx-auto py-10 px-4">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">{titulo}</h1>
-          <p className="text-muted-foreground mt-2">{descricao}</p>
-        </div>
-        {permissoes.editar && <ScheduleEventDialog />}
+    <Estado p={p} vazio={soHoje ? 'Hoje não há nenhum culto.' : 'Não há nenhum culto marcado.'}>
+      {soHoje ? <ul className="space-y-3">{p.lista?.map(linha)}</ul>
+        : porMes(p.lista ?? [], c => c.evento).map(g => (
+          <section key={g.mes} aria-label={g.mes} className="space-y-3">
+            <h2 className="text-xl font-bold text-muted-foreground first-letter:uppercase">{g.mes}</h2>
+            <ul className="space-y-3">{g.lista.map(linha)}</ul>
+          </section>
+        ))}
+    </Estado>
+  );
+}
+
+function Anteriores({ igrejaId }: { igrejaId: number }) {
+  const ler = useCallback(async (saltar: number): Promise<Evento[]> => {
+    const { data, error } = await supabase.from('dbEventos').select('*').eq('igreja_id', igrejaId)
+      .lt('data', dataParaBD(new Date())).order('data', { ascending: false }).order('id').range(saltar, saltar + POR_PAGINA - 1);
+    if (error) throw error;
+    return data;
+  }, [igrejaId]);
+  const p = usePaginas(ler);
+  return (
+    <Estado p={p} vazio="Ainda não há cultos anteriores.">
+      {porMes(p.lista ?? [], e => e).map(g => (
+        <section key={g.mes} aria-label={g.mes} className="space-y-3">
+          <h2 className="text-xl font-bold text-muted-foreground first-letter:uppercase">{g.mes}</h2>
+          <ul className="space-y-3">{g.lista.map(e => <li key={e.id}><Linha evento={e} href={`/liturgia/evento/${e.id}/culto`} /></li>)}</ul>
+        </section>
+      ))}
+    </Estado>
+  );
+}
+
+function Cultos() {
+  const { selectedChurchId } = useChurch();
+  const permissoes = usePermissoes(selectedChurchId);
+  const vista = lerVista(useSearchParams().get('view'));
+  if (!selectedChurchId) return <Loader2 className="mx-auto my-20 size-8 animate-spin" aria-label="A carregar" />;
+
+  const titulo = { proximos: 'Cultos', hoje: 'Cultos de hoje', anteriores: 'Cultos anteriores', calendario: 'Calendário' }[vista];
+  return (
+    <div className={cn(PAGINA, 'space-y-6 pb-10', vista === 'calendario' && 'max-w-5xl')}>
+      <div>
+        {vista !== 'proximos' && <Voltar href="/liturgia/agenda">{vista === 'hoje' ? 'Ver os próximos cultos' : 'Voltar aos cultos'}</Voltar>}
+        <h1 className="text-3xl font-bold">{titulo}</h1>
       </div>
-
-      <div className="flex flex-wrap items-center gap-1 mb-6 bg-muted/50 p-1 rounded-lg w-fit">
-        <Button variant={vista === 'hoje' ? 'secondary' : 'ghost'} size="sm" onClick={() => setView('hoje')} className="gap-2">
-          <Zap className="h-4 w-4" /> Ao vivo
-        </Button>
-        <Button variant={vista === 'escalas' ? 'secondary' : 'ghost'} size="sm" onClick={() => setView('escalas')} className="gap-2">
-          <CalendarDays className="h-4 w-4" /> Próximos
-        </Button>
-        <Button variant={vista === 'anteriores' ? 'secondary' : 'ghost'} size="sm" onClick={() => setView('anteriores')} className="gap-2">
-          <History className="h-4 w-4" /> Anteriores
-        </Button>
-        <Button variant={vista === 'calendario' ? 'secondary' : 'ghost'} size="sm" onClick={() => setView('calendario')} className="gap-2">
-          <CalendarIcon className="h-4 w-4" /> Calendário
-        </Button>
-      </div>
-
-      {vista === 'calendario' ? (
-        selectedChurchId && <CalendarioMensal igrejaId={selectedChurchId} />
-      ) : loading ? (
-        <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
-      ) : eventos.length === 0 ? (
-        <div className="text-center py-20 border rounded-lg bg-muted/20">
-          <CalendarIcon className="mx-auto h-12 w-12 text-muted-foreground/50 mb-4" />
-          <h3 className="text-lg font-medium">Nenhum culto encontrado</h3>
-          <p className="text-muted-foreground mb-6">{vazio}</p>
-          {vista !== 'anteriores' && permissoes.editar && <ScheduleEventDialog />}
-        </div>
-      ) : (
-        <div className="space-y-8">
-          {agruparPorMes(eventos).map(grupo => (
-            <section key={grupo.mes}>
-              {vista !== 'hoje' && (
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-3">{grupo.mes}</h2>
-              )}
-              <div className="grid gap-3">
-                {grupo.eventos.map((evento) => (
-                  <Card key={evento.id} className="group hover:border-primary/50 transition-colors">
-                    <div className="flex items-center p-4 md:p-6 justify-between gap-2">
-                      <Link href={destino(evento)} className="flex-1 space-y-1 min-w-0">
-                        <p className="text-sm font-medium leading-none text-muted-foreground">
-                          {formatarDataEvento(evento.data)}
-                          {evento.hora && <> · {evento.hora.slice(0, 5)}</>}
-                          {isToday(parseDataEvento(evento.data)) && (
-                            <span className="ml-2 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                              Hoje
-                            </span>
-                          )}
-                        </p>
-                        <h3 className="font-semibold text-lg tracking-tight truncate">{evento.titulo}</h3>
-                      </Link>
-
-                      <div className="flex items-center gap-1">
-                        <Button asChild variant="ghost" className="hidden sm:inline-flex group-hover:bg-primary/5 group-hover:text-primary">
-                          <Link href={destino(evento)}>
-                            Ver culto <ChevronRight className="ml-2 h-4 w-4" />
-                          </Link>
-                        </Button>
-                        {permissoes.abrirEditar && (
-                          <Button asChild variant="ghost" size="icon" title="Editar">
-                            <Link href={`/liturgia/evento/${evento.id}/culto`}><Pencil className="h-4 w-4" /></Link>
-                          </Button>
-                        )}
-                        {permissoes.editar && (
-                          <Button variant="ghost" size="icon" title="Apagar" onClick={() => deleteEvent(evento)} className="text-muted-foreground hover:text-destructive hover:bg-destructive/10">
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  </Card>
-                ))}
-              </div>
-            </section>
-          ))}
-
-          {temMais && (
-            <div className="flex justify-center">
-              <Button variant="outline" onClick={carregarMais} disabled={aCarregarMais}>
-                {aCarregarMais && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Carregar mais
-              </Button>
-            </div>
-          )}
-        </div>
+      {vista === 'proximos' && permissoes.editar && <Button asChild className={PRINCIPAL}><Link href="/liturgia/agenda/novo">Criar um culto</Link></Button>}
+      {vista === 'calendario' ? <CalendarioMensal key={selectedChurchId} igrejaId={selectedChurchId} />
+        : vista === 'anteriores' ? <Anteriores key={selectedChurchId} igrejaId={selectedChurchId} />
+          : <Proximos key={`${selectedChurchId}-${vista}`} igrejaId={selectedChurchId} soHoje={vista === 'hoje'} />}
+      {vista === 'proximos' && (
+        <nav aria-label="Outros cultos" className="-ml-2 flex flex-wrap gap-x-6 border-t pt-3">
+          <Link href="/liturgia/agenda?view=anteriores" className={SO_TEXTO}>Cultos anteriores</Link>
+          <Link href="/liturgia/agenda?view=calendario" className={SO_TEXTO}>Calendário do mês</Link>
+        </nav>
       )}
     </div>
   );
 }
 
 export default function AgendaPage() {
-  return (
-    <Suspense fallback={<div className="container mx-auto py-10 px-4 text-center">A carregar...</div>}>
-      <AgendaContent />
-    </Suspense>
-  );
+  return <Suspense><Cultos /></Suspense>;
 }

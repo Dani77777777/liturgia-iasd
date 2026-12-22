@@ -1,5 +1,5 @@
 import { EscalaItem, EventoCargo, Funcao } from '@/types/database';
-import { ordenarFuncoes } from '@/lib/escala-geral';
+import { CultoEquipa, funcoesDaEscala, funcoesPedidas, ordenarFuncoes } from '@/lib/escala-geral';
 import { nomesDaFuncao } from '@/lib/escala';
 import { lugaresEmFalta, nomesDoItem, participantesDoItem, slotVazio } from '@/lib/participantes';
 import { Permissoes } from '@/lib/acessos';
@@ -103,6 +103,10 @@ export const podeMudar = (linha: Linha, p: Permissoes) => (linha.tipo === 'funca
 /** What is missing and this person can fill in, in the order of the page. */
 export const linhasEmFalta = (grupos: Grupo[], p: Permissoes) =>
     grupos.flatMap(g => g.linhas).filter(l => l.faltas.length > 0 && podeMudar(l, p));
+
+/** What this person still has to fill in, in a service. `cultos` has the others of the same day. */
+export const faltasDoCulto = (culto: CultoEquipa & { escala: EscalaItem[] }, cultos: CultoEquipa[], funcoes: Funcao[], p: Permissoes) =>
+    linhasEmFalta(gruposDoCulto(culto.escala, culto.cargos, funcoesPedidas(culto, cultos, funcoesDaEscala(funcoes))), p);
 
 /** The next one missing after `chave`; goes back to the top at the end. */
 export function proximaFalta(grupos: Grupo[], p: Permissoes, chave: string): Linha | null {
