@@ -5,6 +5,8 @@ import { toast } from 'sonner';
 import { Pencil, Trash2, Plus, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { Funcao } from '@/types/database';
+import { faltaMigracao } from '@/lib/acoes';
+import { ordenarFuncoes } from '@/lib/escala-geral';
 import { useChurch } from '@/components/church-provider';
 import { useConfirmar } from '@/components/confirm-provider';
 import { ColorPicker } from '@/components/color-picker';
@@ -28,6 +30,10 @@ export default function FunctionsPage() {
   const [descricao, setDescricao] = useState('');
   const [cor, setCor] = useState('#6b7280');
   const [permiteExterno, setPermiteExterno] = useState(false);
+  const [naEscala, setNaEscala] = useState(true);
+  const [ordem, setOrdem] = useState('0');
+  const [minimo, setMinimo] = useState('1');
+  const [nomeMensagem, setNomeMensagem] = useState('');
   const [saving, setSaving] = useState(false);
 
   const fetchFuncoes = async () => {
@@ -40,7 +46,7 @@ export default function FunctionsPage() {
       .order('nome');
 
     if (error) toast.error('Erro ao carregar as funções.');
-    else setFuncoes(data || []);
+    else setFuncoes(ordenarFuncoes(data || []));
     setLoading(false);
   };
 
@@ -55,6 +61,10 @@ export default function FunctionsPage() {
     setDescricao(funcao?.descricao ?? '');
     setCor(funcao?.cor || '#6b7280');
     setPermiteExterno(funcao?.permite_externo ?? false);
+    setNaEscala(funcao?.na_escala ?? true);
+    setOrdem(String(funcao?.ordem ?? Math.max(0, ...funcoes.map(f => f.ordem ?? 0)) + 1));
+    setMinimo(String(funcao?.minimo ?? 1));
+    setNomeMensagem(funcao?.nome_mensagem ?? '');
     setOpen(true);
   };
 
@@ -70,9 +80,19 @@ export default function FunctionsPage() {
       igreja_id: selectedChurchId
     };
 
-    const { error } = editingId
-      ? await supabase.from('dbFuncoes').update(payload).eq('id', editingId)
-      : await supabase.from('dbFuncoes').insert([payload]);
+    const escala = {
+      na_escala: naEscala,
+      ordem: parseInt(ordem) || 0,
+      minimo: Math.min(20, Math.max(1, parseInt(minimo) || 1)),
+      nome_mensagem: nomeMensagem.trim() || null,
+    };
+    const gravar = (dados: Partial<Funcao>) => editingId
+      ? supabase.from('dbFuncoes').update(dados).eq('id', editingId)
+      : supabase.from('dbFuncoes').insert([dados]);
+
+    let { error } = await gravar({ ...payload, ...escala });
+    // Before the general schedule migration those columns don't exist
+    if (faltaMigracao(error)) ({ error } = await gravar(payload));
 
     setSaving(false);
 
@@ -124,19 +144,20 @@ export default function FunctionsPage() {
               <TableHead className="hidden sm:table-cell">Descrição</TableHead>
               <TableHead>Cor</TableHead>
               <TableHead>Externos?</TableHead>
+              <TableHead>Na escala geral</TableHead>
               <TableHead className="text-right">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-10">
+                <TableCell colSpan={6} className="text-center py-10">
                   <Loader2 className="h-6 w-6 animate-spin mx-auto" />
                 </TableCell>
               </TableRow>
             ) : funcoes.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-10 text-muted-foreground">
+                <TableCell colSpan={6} className="text-center py-10 text-muted-foreground">
                   Nenhuma função registada.
                 </TableCell>
               </TableRow>
@@ -155,6 +176,9 @@ export default function FunctionsPage() {
                       <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">Não</span>
                     )}
                   </TableCell>
+                  <TableCell>
+                    {funcao.na_escala === false ? 'Não' : funcao.na_escala ? `${funcao.minimo} por culto` : '—'}
+                  </TableCell>
                   <TableCell className="text-right whitespace-nowrap">
                     <Button variant="ghost" size="icon" onClick={() => handleOpen(funcao)} title="Editar">
                       <Pencil className="h-4 w-4" />
@@ -171,7 +195,7 @@ export default function FunctionsPage() {
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingId ? 'Editar função' : 'Nova função'}</DialogTitle>
             <DialogDescription>Detalhes da função para usar nas escalas.</DialogDescription>
@@ -198,6 +222,31 @@ export default function FunctionsPage() {
                 </p>
               </div>
             </div>
+            <div className="flex items-center space-x-2 border-t pt-4">
+              <Switch id="na-escala" checked={naEscala} onCheckedChange={setNaEscala} />
+              <div className="grid gap-1.5 leading-none">
+                <Label htmlFor="na-escala">Aparece na escala geral?</Label>
+                <p className="text-sm text-muted-foreground">Na página Escala e nos avisos por WhatsApp.</p>
+              </div>
+            </div>
+            {naEscala && (
+              <>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="minimo">Pessoas por culto</Label>
+                    <Input id="minimo" type="number" min={1} max={20} value={minimo} onChange={(e) => setMinimo(e.target.value)} />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="ordem">Ordem na escala</Label>
+                    <Input id="ordem" type="number" value={ordem} onChange={(e) => setOrdem(e.target.value)} />
+                  </div>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="nome-mensagem">Nome nas mensagens (opcional)</Label>
+                  <Input id="nome-mensagem" maxLength={60} value={nomeMensagem} onChange={(e) => setNomeMensagem(e.target.value)} placeholder={nome || 'Ex: Diaconato'} />
+                </div>
+              </>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
