@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { EscalaItem, Evento, EventoCargo } from '@/types/database';
+import { CultoEquipa } from '@/lib/escala-geral';
 import { SELECT_CARGOS, SELECT_ESCALA } from '@/hooks/use-evento';
 
 export interface CultoCompleto {
@@ -33,4 +34,17 @@ export async function carregarCultos(igrejaId: number, desde: string, ate?: stri
         escala: (esc.data || []).filter(i => i.evento_id === evento.id),
         cargos: (car.data || []).filter(c => c.evento_id === evento.id),
     }));
+}
+
+/** Same, but only the team of each service: what the general schedule needs. */
+export async function carregarEquipas(igrejaId: number, desde: string, ate: string): Promise<CultoEquipa[]> {
+    const { data: eventos, error } = await supabase.from('dbEventos').select('*')
+        .eq('igreja_id', igrejaId).gte('data', desde).lte('data', ate).order('data').order('hora').order('id');
+    if (error) throw error;
+    if (!eventos?.length) return [];
+
+    const { data: cargos, error: erroCargos } = await supabase.from('dbEventoCargos').select(SELECT_CARGOS)
+        .in('evento_id', eventos.map(e => e.id)).order('id');
+    if (erroCargos) throw erroCargos;
+    return eventos.map(evento => ({ evento, cargos: (cargos || []).filter(c => c.evento_id === evento.id) }));
 }

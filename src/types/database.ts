@@ -147,6 +147,26 @@ export interface EscalaItem {
     substituto?: MembroResumo | null; // Joined field (legacy single person)
 }
 
+/** WhatsApp opened for a person (table dbLiturgiaAvisos, 2026-12-28 migration). */
+export interface AvisoAberto {
+    igreja_id: number;
+    /** 'm:<id>' for members, 'e:<name>' for external people. */
+    pessoa_chave: string;
+    /** '2027-1' (quarter) or '2027-01-02' (reminder for a day). */
+    periodo: string;
+    /** See assinaturaDe() in lib/avisos. */
+    assinatura: string;
+    aberto_em: string;
+}
+
+/** Message texts of a church (table dbLiturgiaMensagens). Empty fields use the defaults of lib/avisos. */
+export interface MensagensIgreja {
+    igreja_id: number;
+    texto_trimestre: string | null;
+    texto_lembrete: string | null;
+    assinatura: string | null;
+}
+
 /** Per-church projection look (table dbLiturgiaConfig). */
 export interface LiturgiaConfig {
     igreja_id: number;
