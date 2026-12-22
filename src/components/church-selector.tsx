@@ -8,7 +8,7 @@ export function ChurchSelector() {
   const { igrejas, selectedChurchId, setChurchId, loading } = useChurch();
 
   if (loading) {
-      return <div className="w-[200px] h-10 animate-pulse bg-muted rounded" />;
+      return <div className="w-[130px] sm:w-[200px] h-10 animate-pulse bg-muted rounded" />;
   }
 
   if (igrejas.length === 0) {
@@ -17,12 +17,12 @@ export function ChurchSelector() {
 
   return (
     <div className="flex items-center gap-2">
-        <Building2 className="w-4 h-4 text-muted-foreground" />
+        <Building2 className="hidden sm:block w-4 h-4 text-muted-foreground" />
         <Select
             value={selectedChurchId?.toString()}
             onValueChange={(val) => setChurchId(parseInt(val))}
         >
-            <SelectTrigger className="w-[200px] bg-background">
+            <SelectTrigger className="w-[130px] sm:w-[200px] bg-background" aria-label="Igreja">
                 <SelectValue placeholder="Selecione a igreja" />
             </SelectTrigger>
             <SelectContent>

@@ -7,9 +7,11 @@ import { AlertCircle, ArrowRight, CalendarDays, CheckCircle2, Edit3, ExternalLin
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useChurch } from "@/components/church-provider";
+import { usePermissoes } from "@/components/auth-provider";
 import { carregarCultos, CultoCompleto } from "@/lib/consultas";
 import { dataParaBD, formatarDataEvento, parseDataEvento } from "@/lib/datas";
 import { pendencias } from "@/lib/participantes";
+import { podeAbrir } from "@/lib/acessos";
 
 const QUANTOS = 3;
 
@@ -32,6 +34,7 @@ function Pendencias({ culto }: { culto: CultoCompleto }) {
 
 export default function DashboardPage() {
   const { selectedChurchId, selectedChurch } = useChurch();
+  const permissoes = usePermissoes(selectedChurchId);
   const [cultos, setCultos] = useState<CultoCompleto[] | null>(null);
 
   useEffect(() => {
@@ -80,12 +83,14 @@ export default function DashboardPage() {
               <div className="flex flex-wrap gap-2">
                 <Button asChild size="lg" className={hoje ? "bg-red-600 hover:bg-red-700" : ""}>
                   <Link href={`/liturgia/evento/${proximo.evento.id}`}>
-                    {hoje ? 'Controlo ao vivo' : 'Ver escala'} <ArrowRight className="ml-2 h-4 w-4" />
+                    {hoje && permissoes.aoVivo ? 'Controlo ao vivo' : 'Ver escala'} <ArrowRight className="ml-2 h-4 w-4" />
                   </Link>
                 </Button>
-                <Button asChild variant="outline" size="lg">
-                  <Link href={`/liturgia/evento/${proximo.evento.id}/editar`}><Edit3 className="mr-2 h-4 w-4" /> Editar</Link>
-                </Button>
+                {permissoes.abrirEditar && (
+                  <Button asChild variant="outline" size="lg">
+                    <Link href={`/liturgia/evento/${proximo.evento.id}/editar`}><Edit3 className="mr-2 h-4 w-4" /> Editar</Link>
+                  </Button>
+                )}
                 <Button asChild variant="outline" size="lg">
                   <Link href={`/present/${proximo.evento.id}`} target="_blank"><ExternalLink className="mr-2 h-4 w-4" /> Projeção</Link>
                 </Button>
@@ -105,9 +110,11 @@ export default function DashboardPage() {
                         {c.evento.titulo}
                         <span className="block text-sm font-normal text-muted-foreground">{formatarDataEvento(c.evento.data, "EEEE, d 'de' MMMM")}</span>
                       </span>
-                      <Button asChild variant="ghost" size="icon" className="shrink-0" title="Editar">
-                        <Link href={`/liturgia/evento/${c.evento.id}/editar`}><Edit3 className="h-4 w-4" /></Link>
-                      </Button>
+                      {permissoes.abrirEditar && (
+                        <Button asChild variant="ghost" size="icon" className="shrink-0" title="Editar">
+                          <Link href={`/liturgia/evento/${c.evento.id}/editar`}><Edit3 className="h-4 w-4" /></Link>
+                        </Button>
+                      )}
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
@@ -126,7 +133,7 @@ export default function DashboardPage() {
           { href: '/liturgia/agenda?view=calendario', icone: CalendarDays, titulo: 'Calendário', texto: 'Vista do mês e exportação' },
           { href: '/liturgia/modelos', icone: FileText, titulo: 'Modelos', texto: 'Estrutura base dos cultos' },
           { href: '/configuracoes/projecao', icone: MonitorPlay, titulo: 'Projeção', texto: 'Aparência do ecrã da tribuna' },
-        ].map(a => (
+        ].filter(a => podeAbrir(a.href.split('?')[0], permissoes)).map(a => (
           <Link key={a.href} href={a.href} className="flex items-center gap-3 rounded-lg border p-4 hover:border-primary/50 hover:bg-muted/30 transition-colors">
             <a.icone className="h-5 w-5 text-muted-foreground" />
             <span>

@@ -16,6 +16,8 @@ import { definirItemAtual } from '@/lib/acoes';
 import { useEvento } from '@/hooks/use-evento';
 import { useMembros } from '@/hooks/use-membros';
 import { useConfirmar } from '@/components/confirm-provider';
+import { usePermissoes } from '@/components/auth-provider';
+import { Aviso } from '@/components/protecao';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -38,6 +40,7 @@ export default function EventoViewPage() {
 
   const { evento, escala, cargos, loading, setEvento, setEscala, fetchEscala, fetchCargos, envio } = useEvento(id);
   const membros = useMembros(evento?.igreja_id);
+  const permissoes = usePermissoes(evento?.igreja_id); // of this service's church, not the one chosen at the top
 
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -185,6 +188,13 @@ export default function EventoViewPage() {
 
   if (loading && !evento) return <div className="flex h-screen items-center justify-center"><Loader2 className="animate-spin h-8 w-8" /></div>;
   if (!evento) return <div className="p-10 text-center">Evento não encontrado</div>;
+  if (!permissoes.papel) return <Aviso titulo="Não tens acesso à igreja deste culto" />;
+
+  /** What this person can do with a staff role: assign, only substitute (sound desk) or nothing. */
+  const modoCargo = (cargo: EventoCargo): 'atribuir' | 'substituir' | null => {
+    if (permissoes.marcar(cargo.funcao_id)) return cargo.pessoa_id ? 'substituir' : 'atribuir';
+    return permissoes.aoVivo && (cargo.pessoa_id || cargo.pessoa_nome) ? 'substituir' : null;
+  };
 
   return (
     <div className="min-h-screen bg-background p-4 md:p-8 pb-32">
@@ -208,11 +218,15 @@ export default function EventoViewPage() {
         </div>
 
         <div className="flex gap-2 flex-wrap">
-          <Button variant="outline" className="gap-2" onClick={handleReset} title="Reiniciar estado do culto">
-            <RefreshCw className="w-4 h-4" />
-            <span className="hidden sm:inline">Reiniciar</span>
-          </Button>
-          <MensagemProjecaoDialog evento={evento} onAtualizado={(msg) => setEvento({ ...evento, mensagem_projecao: msg })} />
+          {permissoes.aoVivo && (
+            <>
+              <Button variant="outline" className="gap-2" onClick={handleReset} title="Reiniciar estado do culto">
+                <RefreshCw className="w-4 h-4" />
+                <span className="hidden sm:inline">Reiniciar</span>
+              </Button>
+              <MensagemProjecaoDialog evento={evento} onAtualizado={(msg) => setEvento({ ...evento, mensagem_projecao: msg })} />
+            </>
+          )}
           <Button variant="outline" className="gap-2" onClick={() => setIsShareOpen(true)}>
             <Share2 className="w-4 h-4" />
             <span className="hidden sm:inline">Partilhar</span>
@@ -223,12 +237,14 @@ export default function EventoViewPage() {
               <span className="hidden sm:inline">Projeção</span>
             </Link>
           </Button>
-          <Button variant="default" asChild className="gap-2">
-            <Link href={`/liturgia/evento/${id}/editar`}>
-              <Edit3 className="w-4 h-4" />
-              <span className="hidden sm:inline">Editar</span>
-            </Link>
-          </Button>
+          {permissoes.abrirEditar && (
+            <Button variant="default" asChild className="gap-2">
+              <Link href={`/liturgia/evento/${id}/editar`}>
+                <Edit3 className="w-4 h-4" />
+                <span className="hidden sm:inline">Editar</span>
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -241,20 +257,24 @@ export default function EventoViewPage() {
               <User className="h-6 w-6 text-primary" /> Equipa de Apoio
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {cargos.map(cargo => (
+              {cargos.map(cargo => {
+                const modo = modoCargo(cargo);
+                return (
                 <Card key={cargo.id} className="overflow-hidden border shadow-sm hover:shadow-md transition-shadow">
                   <CardContent className="p-4 relative">
                     <div className="flex justify-between items-start mb-2">
                       <Badge className="text-white" style={{ backgroundColor: cargo.funcao?.cor || 'gray' }}>
                         {cargo.funcao?.nome}
                       </Badge>
-                      <Button
-                        variant="ghost" size="icon" className="h-6 w-6 -mr-2 -mt-2"
-                        title={cargo.pessoa_id ? 'Substituir' : 'Definir pessoa'}
-                        onClick={() => setAtribuicao({ alvo: 'cargo', cargo, modo: cargo.pessoa_id ? 'substituir' : 'atribuir' })}
-                      >
-                        <Edit3 className="w-3 h-3" />
-                      </Button>
+                      {modo && (
+                        <Button
+                          variant="ghost" size="icon" className="h-6 w-6 -mr-2 -mt-2"
+                          title={modo === 'substituir' ? 'Substituir' : 'Definir pessoa'}
+                          onClick={() => setAtribuicao({ alvo: 'cargo', cargo, modo })}
+                        >
+                          <Edit3 className="w-3 h-3" />
+                        </Button>
+                      )}
                     </div>
 
                     <div className="text-lg font-medium truncate">
@@ -281,7 +301,8 @@ export default function EventoViewPage() {
                     )}
                   </CardContent>
                 </Card>
-              ))}
+                );
+              })}
             </div>
             <div className="my-8 border-b border-border/50" />
           </div>
@@ -370,7 +391,8 @@ export default function EventoViewPage() {
                         <span key={pi} className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
-                            className="flex items-center gap-2 group text-left"
+                            className="flex items-center gap-2 group text-left disabled:pointer-events-none"
+                            disabled={!permissoes.editar}
                             onClick={() => setAtribuicao({ alvo: 'item', item, indice: pi, modo: 'atribuir' })}
                           >
                             <span className={r.nome ? "text-green-600 font-medium hover:underline flex flex-col items-start" : "text-muted-foreground italic text-lg hover:underline decoration-dashed"}>
@@ -383,13 +405,13 @@ export default function EventoViewPage() {
                                   </span>
                                 </>
                               ) : (
-                                r.nome || "(Clique para definir pessoa)"
+                                r.nome || (permissoes.editar ? "(Clique para definir pessoa)" : "(Por definir)")
                               )}
                             </span>
                             {!r.nome && <Edit3 className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />}
                           </button>
                           {p.papel && <span className="text-sm text-muted-foreground">({p.papel})</span>}
-                          {p.nome && (
+                          {p.nome && permissoes.aoVivo && (
                             <button
                               type="button"
                               className="text-xs text-muted-foreground hover:text-yellow-600 inline-flex items-center"
@@ -412,7 +434,7 @@ export default function EventoViewPage() {
                   )}
                 </div>
 
-                <div className="flex flex-col gap-2">
+                {permissoes.aoVivo && <div className="flex flex-col gap-2">
                   {item.status === 'atual' ? (
                     <Button size="sm" variant="destructive" onClick={() => handleSetCurrent(null)}>
                       <StopCircle className="w-4 h-4 mr-2" /> Parar
@@ -427,7 +449,7 @@ export default function EventoViewPage() {
                       {item.status === 'concluido' ? "Repetir" : "Iniciar"}
                     </Button>
                   )}
-                </div>
+                </div>}
 
               </CardContent>
             </Card>
@@ -436,7 +458,7 @@ export default function EventoViewPage() {
 
         {escala.length === 0 && (
           <div className="text-center py-16 border-2 border-dashed rounded-lg text-muted-foreground">
-            Esta escala ainda não tem itens. <Link className="underline" href={`/liturgia/evento/${id}/editar`}>Adicionar itens</Link>
+            Esta escala ainda não tem itens. {permissoes.editar && <Link className="underline" href={`/liturgia/evento/${id}/editar`}>Adicionar itens</Link>}
           </div>
         )}
       </div>
@@ -444,7 +466,7 @@ export default function EventoViewPage() {
       <PreVisualizacaoProjecao eventoId={evento.id} />
 
       {/* Footer Navigation */}
-      <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur border-t shadow-lg flex justify-center items-center gap-4 z-50">
+      {permissoes.aoVivo && <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur border-t shadow-lg flex justify-center items-center gap-4 z-50">
         <Button size="lg" variant="secondary" onClick={handlePrevious} disabled={indiceAtual(escala) === -1} className="w-36 md:w-40 shadow-sm border">
           <ChevronUp className="w-5 h-5 mr-2" /> Anterior
         </Button>
@@ -455,7 +477,7 @@ export default function EventoViewPage() {
           Próximo <ChevronDown className="w-5 h-5 ml-2" />
           {aMudar && <Loader2 className="w-3 h-3 animate-spin absolute top-1 right-1 opacity-70" aria-label="A guardar" />}
         </Button>
-      </div>
+      </div>}
 
       {/* Share Dialog */}
       <Dialog open={isShareOpen} onOpenChange={setIsShareOpen}>

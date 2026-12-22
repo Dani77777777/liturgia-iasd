@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import "./globals.css";
-import { ChurchProvider } from "@/components/church-provider";
 import { ConfirmProvider } from "@/components/confirm-provider";
 
 const geistSans = Geist({
@@ -30,11 +29,9 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen flex flex-col`}
       >
-        <ChurchProvider>
-          <ConfirmProvider>
-            {children}
-          </ConfirmProvider>
-        </ChurchProvider>
+        <ConfirmProvider>
+          {children}
+        </ConfirmProvider>
         <Toaster theme="light" richColors position="top-center" closeButton />
       </body>
     </html>

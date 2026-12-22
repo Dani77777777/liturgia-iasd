@@ -16,6 +16,8 @@ import { dataParaBD, formatarDataEvento, parseDataEvento } from '@/lib/datas';
 import { faltaMigracao, MSG_MIGRACAO } from '@/lib/acoes';
 import { cn } from '@/lib/utils';
 import { useConfirmar } from '@/components/confirm-provider';
+import { usePermissoes } from '@/components/auth-provider';
+import { Aviso } from '@/components/protecao';
 import { DatePicker } from '@/components/date-picker';
 import { DragHandle, SortableList } from '@/components/sortable-list';
 import { Button } from '@/components/ui/button';
@@ -50,6 +52,7 @@ export default function EditarEventoPage() {
   const [cargos, setCargos] = useState<EventoCargo[]>([]);
   const [saving, setSaving] = useState(0);
   const membros = useMembros(evento?.igreja_id);
+  const permissoes = usePermissoes(evento?.igreja_id); // of this service's church, not the one chosen at the top
 
   // Loaded once (no realtime) so other devices can't overwrite what is being typed.
   useEffect(() => {
@@ -198,6 +201,10 @@ export default function EditarEventoPage() {
 
   if (loading) return <div className="flex h-screen items-center justify-center"><Loader2 className="animate-spin h-8 w-8" /></div>;
   if (!evento) return <div className="p-10 text-center">Evento não encontrado</div>;
+  if (!permissoes.abrirEditar) return <Aviso titulo="Não tens permissão para editar este culto" />;
+
+  // Whoever is responsible for some roles (e.g. Diáconos) only sees those.
+  const cargosVisiveis = cargos.filter(c => permissoes.marcar(c.funcao_id));
 
   return (
     <div className="container mx-auto py-10 px-4">
@@ -233,7 +240,7 @@ export default function EditarEventoPage() {
       <div className="space-y-4 max-w-5xl mx-auto pb-20">
 
         {/* EVENT DETAILS */}
-        <Card>
+        {permissoes.editar && <Card>
           <CardContent className="p-6 grid gap-4 md:grid-cols-3">
             <div className="space-y-2">
               <Label>Título</Label>
@@ -258,14 +265,17 @@ export default function EditarEventoPage() {
               />
             </div>
           </CardContent>
-        </Card>
+        </Card>}
 
         {/* STAFF SECTION */}
-        {cargos.length > 0 && (
+        {!permissoes.editar && cargosVisiveis.length === 0 && (
+          <p className="text-center py-10 text-muted-foreground">Este culto não tem lugares das tuas funções.</p>
+        )}
+        {cargosVisiveis.length > 0 && (
           <div className="space-y-4 mb-8 pt-4">
             <h2 className="text-xl font-bold">Equipa de Apoio</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {cargos.map(cargo => (
+              {cargosVisiveis.map(cargo => (
                 <Card key={cargo.id} className="hover:border-primary/50 transition-colors">
                   <CardContent className="p-4 space-y-3">
                     <div className="flex items-center gap-2 mb-1">
@@ -318,6 +328,7 @@ export default function EditarEventoPage() {
           </div>
         )}
 
+        {permissoes.editar && <>
         <div className="flex justify-between items-center pt-4">
           <h2 className="text-xl font-bold">Ordem do culto</h2>
           <Button onClick={adicionarItem} variant="outline" size="sm">
@@ -464,6 +475,7 @@ export default function EditarEventoPage() {
             <Plus className="mr-2 h-4 w-4" /> Adicionar item
           </Button>
         </div>
+        </>}
       </div>
     </div>
   );

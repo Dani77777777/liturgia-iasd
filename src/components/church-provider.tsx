@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Igreja } from '@/types/database';
+import { useAuth } from '@/components/auth-provider';
 
 interface ChurchContextType {
   selectedChurchId: number | null;
@@ -28,7 +29,10 @@ function guardar(id: number) {
   window.electron?.setIgreja?.(id);
 }
 
+/** Churches the signed-in person has access to, and the one chosen at the top. */
 export function ChurchProvider({ children }: { children: ReactNode }) {
+  const { acessos } = useAuth();
+  const idsComAcesso = acessos.map(a => a.igreja_id).sort((a, b) => a - b).join(',');
   const [selectedChurchId, setSelectedChurchId] = useState<number | null>(null);
   const [igrejas, setIgrejas] = useState<Igreja[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,7 +41,7 @@ export function ChurchProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     async function loadChurches() {
       try {
-        const { data, error } = await supabase.from('dbIgrejas').select('id, local').order('local');
+        const { data, error } = await supabase.from('dbIgrejas').select('id, local').in('id', idsComAcesso.split(',').map(Number)).order('local');
         if (error) throw error;
         const lista = data || [];
         setIgrejas(lista);
@@ -57,7 +61,7 @@ export function ChurchProvider({ children }: { children: ReactNode }) {
     }
 
     loadChurches();
-  }, []);
+  }, [idsComAcesso]);
 
   // Pages re-fetch through their selectedChurchId effects — no reload needed.
   const setChurchId = (id: number) => {

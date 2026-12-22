@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { Evento } from '@/types/database';
 import { dataParaBD, formatarDataEvento, LOCALE, parseDataEvento } from '@/lib/datas';
 import { useChurch } from '@/components/church-provider';
+import { usePermissoes } from '@/components/auth-provider';
 import { useConfirmar } from '@/components/confirm-provider';
 import { ScheduleEventDialog } from '@/components/liturgia/schedule-event-dialog';
 import { CalendarioMensal } from '@/components/liturgia/calendario-mensal';
@@ -49,6 +50,7 @@ function AgendaContent() {
   const [temMais, setTemMais] = useState(false);
   const [aCarregarMais, setACarregarMais] = useState(false);
   const { selectedChurchId } = useChurch();
+  const permissoes = usePermissoes(selectedChurchId);
   const confirmar = useConfirmar();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -121,7 +123,7 @@ function AgendaContent() {
           <h1 className="text-3xl font-bold tracking-tight">{titulo}</h1>
           <p className="text-muted-foreground mt-2">{descricao}</p>
         </div>
-        <ScheduleEventDialog />
+        {permissoes.editar && <ScheduleEventDialog />}
       </div>
 
       <div className="flex items-center gap-1 mb-6 bg-muted/50 p-1 rounded-lg w-fit">
@@ -148,7 +150,7 @@ function AgendaContent() {
           <CalendarIcon className="mx-auto h-12 w-12 text-muted-foreground/50 mb-4" />
           <h3 className="text-lg font-medium">Nenhum culto encontrado</h3>
           <p className="text-muted-foreground mb-6">{vazio}</p>
-          {vista !== 'anteriores' && <ScheduleEventDialog />}
+          {vista !== 'anteriores' && permissoes.editar && <ScheduleEventDialog />}
         </div>
       ) : (
         <div className="space-y-8">
@@ -180,12 +182,16 @@ function AgendaContent() {
                             Ver escala <ChevronRight className="ml-2 h-4 w-4" />
                           </Link>
                         </Button>
-                        <Button asChild variant="ghost" size="icon" title="Editar">
-                          <Link href={`/liturgia/evento/${evento.id}/editar`}><Pencil className="h-4 w-4" /></Link>
-                        </Button>
-                        <Button variant="ghost" size="icon" title="Apagar" onClick={() => deleteEvent(evento)} className="text-muted-foreground hover:text-destructive hover:bg-destructive/10">
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        {permissoes.abrirEditar && (
+                          <Button asChild variant="ghost" size="icon" title="Editar">
+                            <Link href={`/liturgia/evento/${evento.id}/editar`}><Pencil className="h-4 w-4" /></Link>
+                          </Button>
+                        )}
+                        {permissoes.editar && (
+                          <Button variant="ghost" size="icon" title="Apagar" onClick={() => deleteEvent(evento)} className="text-muted-foreground hover:text-destructive hover:bg-destructive/10">
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </Card>
