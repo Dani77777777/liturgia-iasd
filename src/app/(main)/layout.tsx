@@ -14,6 +14,7 @@ import { usePathname } from "next/navigation";
 
 const LINKS = [
     { href: '/liturgia/agenda', label: 'Agenda' },
+    { href: '/liturgia/escala', label: 'Escala' },
     { href: '/liturgia/modelos', label: 'Modelos' },
     { href: '/configuracoes/funcoes', label: 'Funções' },
     { href: '/configuracoes/membros', label: 'Membros' },

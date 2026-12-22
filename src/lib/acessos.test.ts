@@ -39,6 +39,13 @@ describe('podeAbrir', () => {
     });
 });
 
+describe('escala geral', () => {
+    it('abre para quem edita e para responsáveis, não para o operador', () => {
+        const abre = (papel: Parameters<typeof permissoesDe>[0]) => podeAbrir('/liturgia/escala', permissoesDe(papel));
+        expect([abre('admin'), abre('editor'), abre('responsavel'), abre('operador'), abre(null)]).toEqual([true, true, true, false, false]);
+    });
+});
+
 describe('destinoSeguro', () => {
     it('aceita páginas deste site', () => {
         expect(destinoSeguro('/liturgia/agenda?view=hoje')).toBe('/liturgia/agenda?view=hoje');

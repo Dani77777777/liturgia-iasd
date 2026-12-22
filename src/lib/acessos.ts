@@ -26,6 +26,8 @@ export interface Permissoes {
     aoVivo: boolean;
     /** Assign people to this role (dbFuncoes.id). */
     marcar: (funcaoId: number) => boolean;
+    /** General schedule of the quarter and WhatsApp notices. */
+    escala: boolean;
     /** Has something to do in the "Editar" page of a service. */
     abrirEditar: boolean;
 }
@@ -42,6 +44,7 @@ export function permissoesDe(papel: Papel | null, funcoes: number[] = []): Permi
         editar,
         aoVivo: editar || papel === 'operador',
         marcar: (funcaoId) => editar || (papel === 'responsavel' && funcoes.includes(funcaoId)),
+        escala: editar || papel === 'responsavel',
         abrirEditar: editar || papel === 'responsavel',
     };
 }
@@ -55,6 +58,7 @@ const dentroDe = (rota: string, base: string) => rota === base || rota.startsWit
 export function podeAbrir(rota: string, p: Permissoes): boolean {
     if (dentroDe(rota, '/configuracoes/acessos')) return p.gerirAcessos;
     if (dentroDe(rota, '/configuracoes') || dentroDe(rota, '/liturgia/modelos')) return p.editar;
+    if (dentroDe(rota, '/liturgia/escala')) return p.escala;
     return p.papel !== null;
 }
 

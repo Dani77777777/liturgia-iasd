@@ -1,0 +1,71 @@
+'use client';
+
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { BOTAO, CAMPO, LEGIVEL } from '@/components/escala/estilo';
+import { Pessoa } from '@/lib/marcar';
+import { cn } from '@/lib/utils';
+import { MembroResumo } from '@/types/database';
+
+interface Props {
+    titulo: string;
+    descricao: string;
+    membros: MembroResumo[];
+    /** What each member already does that day, e.g. "Louvor". */
+    ocupados: Map<number, string[]>;
+    permiteExterno: boolean;
+    onEscolher: (pessoa: Pessoa, nome: string) => void;
+    onFechar: () => void;
+}
+
+const semAcentos = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Search and pick one person. Mount it only while open, so the search starts empty. */
+export function EscolherPessoaDialog({ titulo, descricao, membros, ocupados, permiteExterno, onEscolher, onFechar }: Props) {
+    const [pesquisa, setPesquisa] = useState('');
+    const palavras = semAcentos(pesquisa).split(/\s+/).filter(Boolean);
+    const encontrados = membros.filter(m => palavras.every(p => semAcentos(m.nome).includes(p)));
+    const externo = pesquisa.trim();
+
+    return (
+        <Dialog open onOpenChange={aberto => { if (!aberto) onFechar(); }}>
+            <DialogContent className={cn(LEGIVEL, 'flex max-h-[90dvh] flex-col gap-4 p-4 sm:p-6')}>
+                <DialogHeader>
+                    <DialogTitle className="pr-8 text-2xl">{titulo}</DialogTitle>
+                    <DialogDescription className="text-lg text-zinc-700 first-letter:uppercase">{descricao}</DialogDescription>
+                </DialogHeader>
+                <Input
+                    type="search"
+                    value={pesquisa}
+                    onChange={e => setPesquisa(e.target.value)}
+                    placeholder="Procurar um nome"
+                    aria-label="Procurar um nome"
+                    autoComplete="off"
+                    className={cn(CAMPO, 'shrink-0')}
+                />
+                <ul className="-mx-1 min-h-0 flex-1 space-y-2 overflow-y-auto px-1 pb-1">
+                    {encontrados.map(m => (
+                        <li key={m.id}>
+                            <Button variant="outline" className={cn(BOTAO, 'w-full flex-col items-start gap-0 text-left')} onClick={() => onEscolher({ id: m.id }, m.nome)}>
+                                {m.nome}
+                                {ocupados.has(m.id) && <span className="text-base font-normal text-amber-900">Nesse dia já está em: {ocupados.get(m.id)!.join(', ')}</span>}
+                            </Button>
+                        </li>
+                    ))}
+                    {encontrados.length === 0 && !permiteExterno && <li className="py-4">Não há ninguém com esse nome por escolher.</li>}
+                    {permiteExterno && (externo.length > 1 ? (
+                        <li>
+                            <Button variant="secondary" className={cn(BOTAO, 'w-full justify-start text-left')} onClick={() => onEscolher({ nome: externo }, externo)}>
+                                Juntar “{externo}”, que não é membro
+                            </Button>
+                        </li>
+                    ) : (
+                        <li className="py-2 text-zinc-700">Não está na lista? Escreve o nome em cima.</li>
+                    ))}
+                </ul>
+            </DialogContent>
+        </Dialog>
+    );
+}
