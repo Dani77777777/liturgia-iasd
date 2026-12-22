@@ -4,13 +4,13 @@ Guia para pôr a plataforma a funcionar noutra igreja (ou num grupo de igrejas v
 
 ## Como funciona
 
-- O Supabase original fica **só com Abrantes, Tomar e Entroncamento**. Não se acrescentam lá mais igrejas, para não passar os limites do plano gratuito.
+- O Supabase original fica **só com Abrantes**. Não se acrescentam lá mais igrejas, para não passar os limites do plano gratuito.
 - Cada nova igreja (ou grupo de igrejas) tem **o seu próprio Supabase** e **o seu próprio site** na Vercel. O código é o mesmo: todos os sites são publicados a partir do mesmo repositório do GitHub, por isso uma correção chega a todas as igrejas de uma vez.
 - A **app (Windows ou Mac) é a mesma** para todas as igrejas (os mesmos instaladores e atualizações). Em cada computador escreve-se uma vez o endereço do site da igreja, em Definições.
-- Na instalação original os membros vêm da Comissão de Nomeações. Numa instalação nova não há esse programa, por isso os membros são acrescentados no próprio site, na página **Membros**.
+- Os membros são acrescentados no próprio site, na página **Membros**. No site original isso só fica ligado depois de fechar a escrita (ver Segurança).
 
 ```
-Original:   liturgia-iasd.vercel.app      →  Supabase original  (Abrantes, Tomar, Entroncamento)
+Original:   liturgia-iasd.vercel.app      →  Supabase original  (Abrantes)
 Nova:       liturgia-<igreja>.vercel.app  →  Supabase novo      (igreja nova)
 App (Windows/Mac): a mesma para todos; em Definições › Igreja / site escolhe-se o site
 ```
@@ -190,13 +190,13 @@ Só para instalações criadas antes de 27/12/2026. Os ficheiros estão em `supa
 5. Num dia sem culto, correr `20261227_fechar_escrita.sql`. No fim mostra as igrejas que ficaram sem administrador.
 6. Testar logo com a app de computador: mudar de item, mensagem à tribuna, projetar, sincronizar offline.
 7. Se alguma coisa falhar, correr `20261227_reabrir_escrita.sql`: volta tudo ao que era. Para fechar de novo, repetir o passo 5.
-8. Quando já ninguém usar a Comissão de Nomeações (só no Supabase original): correr `20261227_fechar_membros.sql`.
+8. Quando nenhum outro programa escrever nos membros sem login (no Supabase original, a Comissão de Nomeações, que já terminou): correr `20261227_fechar_membros.sql` e pôr `NEXT_PUBLIC_EDITAR_MEMBROS=true` na Vercel.
 
 ### Instalações existentes
 
 | Igreja(s) | Site | Supabase (conta) | Criada em |
 |---|---|---|---|
-| Abrantes, Tomar, Entroncamento | liturgia-iasd.vercel.app | original (partilhado com a Comissão de Nomeações) | — |
+| Abrantes | liturgia-iasd.vercel.app | original (tem também as tabelas antigas da Comissão de Nomeações) | — |
 | | | | |
 
 Acrescentar uma linha por cada instalação nova. Esta lista é usada para saber onde correr as migrações.
