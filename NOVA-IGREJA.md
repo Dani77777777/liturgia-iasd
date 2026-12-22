@@ -41,7 +41,7 @@ App (Windows/Mac): a mesma para todos; em Definições › Igreja / site escolhe
 3. Deve aparecer *Success. No rows returned*. Pode correr-se outra vez sem problema, porque o script não apaga nada.
 
 > [!IMPORTANT]
-> **Não** se corre também o que está em `supabase/migrations/`: o `instalacao-nova.sql` já inclui tudo até 05/12/2026.
+> **Não** se corre também o que está em `supabase/migrations/`: o `instalacao-nova.sql` já inclui tudo até 27/12/2026, com a escrita fechada a quem não tem login.
 
 ## 3. Acrescentar a igreja (ou igrejas)
 
@@ -83,13 +83,60 @@ No Supabase: **Project Settings** › **API Keys** (ou o botão **Connect** no t
 6. Confirmar que `https://liturgia-<igreja>.vercel.app/api/ligacao` mostra `"app":"liturgia-iasd"` e o URL do Supabase **novo**. Se aparecer o URL do Supabase original, as variáveis estão erradas.
 
 > [!NOTE]
-> `NEXT_PUBLIC_EDITAR_MEMBROS=true` liga a gestão de membros (acrescentar, mudar o nome, apagar) na página Membros. **Não** se põe esta variável no site original, onde os nomes pertencem à Comissão de Nomeações.
+> `NEXT_PUBLIC_EDITAR_MEMBROS=true` liga a gestão de membros (acrescentar, mudar o nome, apagar) na página Membros. No site original só se põe depois de executar `20261227_fechar_membros.sql`, quando a Comissão de Nomeações já não for usada.
 >
 > Se mudar uma variável depois do primeiro deploy, é preciso ir a **Deployments** › último › **Redeploy** para ela ter efeito.
 
-## 6. Preparar o site
+## 6. Ligar o login
 
-Abrir `https://liturgia-<igreja>.vercel.app` e, com a igreja certa escolhida no topo:
+Sem login só se vê. Para mudar dados é preciso uma conta e um papel na igreja.
+
+### Definições do Supabase (uma vez)
+
+1. **Authentication › Sign In / Providers:** desligar **Allow new users to sign up** e deixar ligado só o **Email**. As contas passam a existir só por convite.
+2. **Authentication › URL Configuration:**
+   - **Site URL:** `https://liturgia-<igreja>.vercel.app`
+   - **Redirect URLs:** `https://liturgia-<igreja>.vercel.app/definir-palavra-passe`
+3. **SMTP** (nas definições de **Emails**): ligar **Custom SMTP** e preencher os dados do serviço de email (servidor, porta, utilizador, palavra-passe e remetente). Sem isto o Supabase só envia uns poucos emails, e só para quem é da equipa do projeto: os convites não chegam. Pode ser o email da igreja ou um serviço gratuito de envio.
+4. **Modelos de email** (**Emails › Templates**), para a ligação abrir na página certa e não se gastar quando o programa de email a verifica sozinho. Trocar só o endereço da ligação (`href`):
+   - **Invite user:** `{{ .SiteURL }}/definir-palavra-passe?token_hash={{ .TokenHash }}&type=invite`
+   - **Reset password:** `{{ .SiteURL }}/definir-palavra-passe?token_hash={{ .TokenHash }}&type=recovery`
+
+   Se ficarem os modelos de origem também funciona.
+
+> [!WARNING]
+> A palavra-passe do SMTP fica só no painel do Supabase. Nunca no código nem nas variáveis da Vercel.
+
+### Primeiro administrador
+
+1. **Authentication › Users › Add user › Create new user:** email, palavra-passe e **Auto Confirm User** ligado.
+2. **SQL Editor**, com o email certo:
+   ```sql
+   insert into public."dbAcessos" (user_id, igreja_id, papel, nome)
+   select u.id, i.id, 'admin', 'O meu nome'
+   from auth.users u cross join public."dbIgrejas" i
+   where lower(u.email) = lower('eu@exemplo.pt')
+   on conflict (user_id, igreja_id) do update set papel = 'admin';
+   ```
+   Deve responder que acrescentou uma linha por igreja. Se forem 0, o email não está igual ao da conta ou ainda não há igrejas (passo 3).
+
+### As outras pessoas
+
+1. **Authentication › Users › Add user › Send invitation**, com o email da pessoa. Ela escolhe a palavra-passe e vê "A tua conta ainda não tem acesso".
+2. No site, em **Acessos**, dar-lhe o papel:
+
+   | Papel | Pode |
+   |---|---|
+   | Administrador | Tudo na igreja, incluindo dar e tirar acessos |
+   | Editor | Cultos, modelos, funções, membros e projeção |
+   | Operador | Controlo ao vivo, substituições e mensagens à tribuna |
+   | Responsável | Só marcar pessoas nas funções escolhidas, por exemplo Diáconos |
+
+3. **Computador do som:** criar uma conta própria com **Create new user** (não precisa de receber emails), dar-lhe o papel **Operador**, entrar uma vez na app e deixar ligada.
+
+## 7. Preparar o site
+
+Abrir `https://liturgia-<igreja>.vercel.app`, entrar e, com a igreja certa escolhida no topo:
 
 1. **Membros:** acrescentar os membros (nome completo) e, se quiserem, a alcunha para o OBS.
 2. **Funções:** criar as funções (Pregador, Diácono, Som, Projeção…).
@@ -97,13 +144,13 @@ Abrir `https://liturgia-<igreja>.vercel.app` e, com a igreja certa escolhida no 
 4. **Modelos:** criar o modelo do culto (itens, durações, funções).
 5. **Agenda:** agendar o primeiro culto a partir do modelo e preencher a escala.
 
-## 7. App para Windows ou Mac (nos computadores do som/projeção)
+## 8. App para Windows ou Mac (nos computadores do som/projeção)
 
 1. Instalar a partir da [última versão](https://github.com/Dani77777777/liturgia-iasd-desktop/releases/latest):
    - **Windows:** `LiturgiaIASD-Setup.exe` (1.8.0 ou mais recente).
    - **Mac:** `LiturgiaIASD-mac-arm64.dmg` (chip Apple: M1, M2…) ou `LiturgiaIASD-mac-x64.dmg` (Intel), 1.9.0 ou mais recente. Arrastar para Aplicações; na primeira vez autorizar em **Definições do Sistema › Privacidade e Segurança › Abrir mesmo assim**. No Mac as atualizações não são automáticas: a app avisa quando há versão nova.
 2. Na app: **Ficheiro › Definições… › Igreja / site** (no Mac também em **Liturgia IASD › Definições…**) › escrever `liturgia-<igreja>.vercel.app` › **Ligar**. A app confirma que o site é a Liturgia IASD, apaga a cópia offline da outra instalação e reinicia.
-3. No painel, escolher a igreja no topo. Fica guardada para o modo offline.
+3. No painel, entrar com a conta do computador do som e escolher a igreja no topo. Fica guardada para o modo offline.
 4. Em Definições › **Modo offline** › **Sincronizar agora**, para ficar com uma cópia caso a internet falhe no culto.
 5. Restantes definições como em qualquer igreja: pasta dos cultos e modelo do PowerPoint, ecrã da projeção, LouvorJA e cartão do OBS/Streamlabs (ver o README da app).
 
@@ -127,7 +174,23 @@ O código do site atualiza-se sozinho em todos os sites a cada `git push` para a
 - No máximo 2 projetos ativos por conta, daí a conta própria de cada igreja.
 
 ### Segurança
-Tal como no site original, não há login: quem souber o endereço do site pode ver e editar a liturgia dessa instalação. Partilhe o endereço do painel só com a equipa. As páginas `/share/…` (QR code) são públicas de propósito.
+- Para mudar dados é preciso login e um papel na igreja. Quem manda são as regras da base de dados; o site só esconde o que a pessoa não pode usar.
+- As páginas `/share/…` (QR code) e `/present/…` são públicas de propósito, e só mostram.
+- A app de computador trabalha sem login. Por isso continuam abertos o item que está "no ar" e a mensagem à tribuna, só nos cultos de 7 dias antes a 7 dias depois de hoje.
+- A lista de membros ainda pode ser lida por quem souber o endereço da base de dados.
+- Quem deixa a equipa: **Acessos › Tirar acesso**. Para apagar mesmo a conta, no Supabase em **Authentication › Users**.
+
+### Ligar o login numa instalação que já existia
+Só para instalações criadas antes de 27/12/2026. Os ficheiros estão em `supabase/migrations/` e correm-se no SQL Editor.
+
+1. Correr `20261222_acessos.sql`. Não fecha nada.
+2. Fazer o passo 6 deste guia: definições, primeiro administrador.
+3. Publicar o site com login. A partir daqui, quem não tem conta deixa de entrar no painel.
+4. Convidar as pessoas, dar os papéis e deixar o computador do som ligado com a sua conta.
+5. Num dia sem culto, correr `20261227_fechar_escrita.sql`. No fim mostra as igrejas que ficaram sem administrador.
+6. Testar logo com a app de computador: mudar de item, mensagem à tribuna, projetar, sincronizar offline.
+7. Se alguma coisa falhar, correr `20261227_reabrir_escrita.sql`: volta tudo ao que era. Para fechar de novo, repetir o passo 5.
+8. Quando já ninguém usar a Comissão de Nomeações (só no Supabase original): correr `20261227_fechar_membros.sql`.
 
 ### Instalações existentes
 
@@ -143,6 +206,9 @@ Acrescentar uma linha por cada instalação nova. Esta lista é usada para saber
 - [ ] Projeto Supabase criado com a conta da igreja
 - [ ] `instalacao-nova.sql` corrido
 - [ ] Igreja(s) em `dbIgrejas`
+- [ ] Registo aberto desligado, SMTP e endereços do login preenchidos
+- [ ] Primeiro administrador criado e a entrar no site
+- [ ] Conta de operador ligada no computador do som
 - [ ] Site na Vercel com as 3 variáveis (`/api/ligacao` mostra o Supabase novo)
 - [ ] Membros, funções, projeção e modelo criados
 - [ ] App instalada, ligada ao site e sincronizada

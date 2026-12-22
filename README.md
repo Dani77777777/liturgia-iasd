@@ -28,6 +28,15 @@ As alterações ao esquema estão em `supabase/migrations/`. Executar cada fiche
 O site funciona sem elas, mas algumas funcionalidades (hora do culto, mensagem na projeção, aparência da projeção,
 mudança de item atómica, várias pessoas por item, alcunhas) só ficam ativas depois de executar, por ordem, `20260927_melhorias_liturgia.sql`, `20260928_participantes.sql`, `20261111_apagar_modelos.sql` e `20261205_alcunhas.sql`.
 
+O login precisa de `20261222_acessos.sql`: sem ele, o painel não abre. A escrita só fica protegida depois de `20261227_fechar_escrita.sql`,
+que se desfaz com `20261227_reabrir_escrita.sql`. A ordem para ligar está em [NOVA-IGREJA.md](NOVA-IGREJA.md#segurança).
+
+## Acessos
+
+- Login por email e palavra-passe (Supabase Auth), com contas só por convite. Papéis por igreja em `dbAcessos`: `admin`, `editor`, `operador` e `responsavel` (só nas funções de `dbAcessosFuncoes`).
+- Tudo em `src/app/(main)/` pede login. `/share`, `/present` e `/api/ligacao` são públicos e só leem.
+- A segurança está nas regras da base de dados. `src/lib/acessos.ts` só decide o que o site mostra.
+
 A tabela `dbMembros` é partilhada com outro programa (Comissão de Nomeações): a liturgia só a lê. As alcunhas ficam em `dbLiturgiaAlcunhas`.
 
 ## Páginas
@@ -41,6 +50,8 @@ A tabela `dbMembros` é partilhada com outro programa (Comissão de Nomeações)
 | `/configuracoes/funcoes` | Funções/cargos |
 | `/configuracoes/membros` | Alcunhas para o cartão do OBS; em instalações novas também acrescentar/editar/apagar membros |
 | `/api/ligacao` | Diz à app para Windows qual é o Supabase deste site (valores públicos) |
+| `/configuracoes/acessos` | Quem tem acesso e com que papel (só administradores) |
+| `/entrar` e `/definir-palavra-passe` | Entrar, aceitar o convite e recuperar a palavra-passe |
 | `/configuracoes/projecao` | Cores, logótipo e conteúdo do ecrã de projeção |
 | `/present/[id]` | Ecrã de projeção |
 | `/share/[id]` | Página pública (QR code) que acompanha o culto em tempo real |
