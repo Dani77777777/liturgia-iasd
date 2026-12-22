@@ -1,542 +1,269 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { ReactNode, Suspense, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import QRCode from "react-qr-code";
-import { toast } from 'sonner';
-import { PlayCircle, StopCircle, ExternalLink, RefreshCw, Loader2, Music, User, FileText, Edit3, ArrowLeft, Share2, Copy, Check, ChevronUp, ChevronDown, Clock, Link2 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
-import { EscalaItem, EventoCargo, Participante } from '@/types/database';
-import { cn } from '@/lib/utils';
-import { formatarDataEvento } from '@/lib/datas';
-import { formatarTempoItem, indiceAnterior, indiceAtual, indiceSeguinte, juntosPorFuncao, nomeOriginal } from '@/lib/escala';
-import { guardarParticipantes, participantesDoItem, resolverParticipantes } from '@/lib/participantes';
-import { definirItemAtual } from '@/lib/acoes';
+import { useParams, useSearchParams } from 'next/navigation';
+import { isToday } from 'date-fns';
+import { Loader2 } from 'lucide-react';
+import { usePermissoes } from '@/components/auth-provider';
+import { detalhe, ListaMomentos } from '@/components/ao-vivo/lista';
+import { MensagemTribuna, mudarMensagem } from '@/components/ao-vivo/mensagem';
+import { MiniaturaProjecao, useProjecao } from '@/components/ao-vivo/projecao';
+import { FimDoCulto, TempoDoMomento } from '@/components/ao-vivo/tempo';
+import { TrocarPessoa } from '@/components/ao-vivo/trocar';
+import { useAoVivo } from '@/components/ao-vivo/usar-ao-vivo';
+import { useConfirmar } from '@/components/confirm-provider';
+import { avisoErro, avisoFeito, BOTAO, mensagemErro } from '@/components/escala/estilo';
+import { Aviso } from '@/components/protecao';
+import { SO_TEXTO, Voltar } from '@/components/simples/pecas';
+import { Button } from '@/components/ui/button';
 import { useEvento } from '@/hooks/use-evento';
 import { useMembros } from '@/hooks/use-membros';
-import { useConfirmar } from '@/components/confirm-provider';
-import { usePermissoes } from '@/components/auth-provider';
-import { Aviso } from '@/components/protecao';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { Badge } from "@/components/ui/badge";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { AtribuirPessoaDialog, ValoresAtribuicao } from '@/components/liturgia/atribuir-pessoa-dialog';
-import { PrevisaoCultoBadge } from '@/components/liturgia/previsao-culto';
-import { MensagemProjecaoDialog } from '@/components/liturgia/mensagem-projecao-dialog';
-import { PreVisualizacaoProjecao } from '@/components/liturgia/pre-visualizacao-projecao';
+import { situacao } from '@/lib/ao-vivo';
+import { formatarDataEvento, parseDataEvento } from '@/lib/datas';
+import { mostrarHino } from '@/lib/linhas';
+import { Desfazer } from '@/lib/marcar';
+import { nomesDoItem } from '@/lib/participantes';
+import { cn } from '@/lib/utils';
+import { EscalaItem, EventoCargo } from '@/types/database';
 
-type Atribuicao =
-  | { alvo: 'item'; item: EscalaItem; indice: number; modo: 'atribuir' | 'substituir' }
-  | { alvo: 'cargo'; cargo: EventoCargo; modo: 'atribuir' | 'substituir' };
+type Vista = 'lista' | 'trocar' | 'mensagem' | 'opcoes';
+const TITULOS: Record<Vista, string> = { lista: 'Lista toda', trocar: 'Trocar pessoa', mensagem: 'Mensagem à tribuna', opcoes: 'Mais opções' };
 
-export default function EventoViewPage() {
-  const params = useParams();
-  const id = params?.id as string | undefined;
-  const confirmar = useConfirmar();
+const ENORME = 'h-auto min-h-24 w-full max-w-full shrink rounded-2xl bg-sucesso px-4 py-4 text-[1.75rem] leading-tight font-bold whitespace-normal text-white hover:bg-sucesso/90';
+const CONTORNO = 'h-auto min-h-16 w-full max-w-full shrink rounded-xl border-2 border-primary px-3 py-2 text-lg font-bold whitespace-normal text-primary';
+const DISCRETO = 'h-auto min-h-16 w-full max-w-full shrink rounded-xl px-3 py-2 text-lg font-bold whitespace-normal lg:border-2 lg:border-primary lg:bg-background';
 
+/** What was opened over the service: takes the whole page, with only the way back at the top. */
+function Aberto({ titulo, base, fechar, children }: { titulo: string; base: string; fechar: () => void; children: ReactNode }) {
+  const topo = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { topo.current?.focus({ preventScroll: true }); window.scrollTo(0, 0); }, []);
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-5 px-5 py-3 pb-10">
+      <div>
+        <Voltar href={base} onClick={e => { e.preventDefault(); fechar(); }}>Voltar ao culto</Voltar>
+        <h1 ref={topo} tabIndex={-1} className="text-3xl font-bold outline-none">{titulo}</h1>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** The two things worth reading aloud about a moment: hymn, and who. */
+function Quem({ item, cargos }: { item: EscalaItem; cargos: EventoCargo[] }) {
+  const nomes = nomesDoItem(item, cargos).join(', ');
+  return (
+    <>
+      {item.musica && <span className="block">{mostrarHino(item.musica)}</span>}
+      {nomes && <span className="block">{nomes}</span>}
+    </>
+  );
+}
+
+function DuranteOCulto() {
+  const { id } = useParams<{ id: string }>();
   const { evento, escala, cargos, loading, setEvento, setEscala, fetchEscala, fetchCargos, envio } = useEvento(id);
   const membros = useMembros(evento?.igreja_id);
   const permissoes = usePermissoes(evento?.igreja_id); // of this service's church, not the one chosen at the top
+  const confirmar = useConfirmar();
+  const { passarPara, voltarAtras, reiniciar, aEnviar, falhou } = useAoVivo({ eventoId: evento?.id, escala, setEscala, fetchEscala, envio });
+  const projecao = useProjecao(id);
 
-  const [isShareOpen, setIsShareOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [aMudar, setAMudar] = useState(false);
-  const [atribuicao, setAtribuicao] = useState<Atribuicao | null>(null);
+  const ver = useSearchParams().get('ver');
+  const vista = ver && ver in TITULOS ? ver as Vista : null;
+  const base = `/liturgia/evento/${id}`;
+  // Without asking the site for anything, so it also opens if the internet fails during the service.
+  const abrir = (v: Vista | null) => window.history.pushState(null, '', v ? `${base}?ver=${v}` : base);
 
-  const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/share/${id}` : '';
+  if (loading && !evento) return <Loader2 className="mx-auto my-20 size-8 animate-spin" aria-label="A carregar" />;
+  if (!evento) {
+    return (
+      <Aviso titulo="Não foi possível abrir este culto">
+        <p className="text-muted-foreground">Pode ter sido apagado. Se não foi, verifica a ligação à internet e tenta outra vez.</p>
+        <Button asChild variant="outline" className={BOTAO}><Link href="/">Ir para o início</Link></Button>
+      </Aviso>
+    );
+  }
+  if (!permissoes.papel) {
+    return <Aviso titulo="Não tens acesso à igreja deste culto"><Button asChild variant="outline" className={BOTAO}><Link href="/">Ir para o início</Link></Button></Aviso>;
+  }
 
-  // Scroll to the active item only when it changes (not on every sync).
-  const atualId = escala.find(i => i.status === 'atual')?.id;
-  const ultimoAtual = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    if (!atualId || atualId === ultimoAtual.current) return;
-    ultimoAtual.current = atualId;
-    const t = setTimeout(() => {
-      document.getElementById(`card-${atualId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 300);
-    return () => clearTimeout(t);
-  }, [atualId]);
+  const manda = permissoes.aoVivo;
+  const hoje = isToday(parseDataEvento(evento.data));
+  const nome = hoje ? 'Culto de hoje' : `Culto de ${formatarDataEvento(evento.data, "d 'de' MMMM")}`;
+  const { estado, atual, seguinte, numero, total } = situacao(escala);
+  const mensagem = evento.mensagem_projecao ?? null;
+  const mensagemMudada = (texto: string | null) => setEvento({ ...evento, mensagem_projecao: texto });
 
-  // --- Timeline control ---
+  const irPara = async (item: EscalaItem) => {
+    if (!await confirmar({ titulo: `Passar para “${item.titulo}”?`, descricao: 'A projeção muda logo.', confirmar: 'Passar para este' })) return;
+    passarPara(item.id);
+    if (vista) abrir(null);
+  };
+  const lista = <ListaMomentos escala={escala} cargos={cargos} onIr={manda ? irPara : undefined} />;
 
-  // Presses are sent one after another, in order; none is ignored while an earlier one is saving.
-  const filaEnvio = useRef<Promise<void>>(Promise.resolve());
+  const tirarMensagem = async () => {
+    try {
+      await mudarMensagem(evento.id, null);
+      mensagemMudada(null);
+    } catch (e) {
+      console.error(e);
+      avisoErro(mensagemErro(e));
+    }
+  };
 
-  const handleSetCurrent = (itemId: number | null) => {
-    if (!evento) return;
-    const eventoId = evento.id;
-    const now = new Date().toISOString();
-
-    // Show it instantly; the next press is worked out from this new state
-    setEscala(prev => prev.map(item => ({
-      ...item,
-      status: item.id === itemId ? 'atual' : (item.status === 'atual' ? 'concluido' : item.status),
-      hora_inicio: item.id === itemId ? now : item.hora_inicio,
-    })));
-    envio.iniciar();
-    setAMudar(true);
-
-    filaEnvio.current = filaEnvio.current.then(async () => {
+  const trocado = async (texto: string, desfazer: Desfazer) => {
+    const lerOutraVez = () => Promise.all([fetchEscala(), fetchCargos()]);
+    avisoFeito(texto, async () => {
       try {
-        await definirItemAtual(eventoId, itemId);
+        await desfazer();
+        avisoFeito('Desfeito. Está como antes.', undefined, true);
       } catch (e) {
         console.error(e);
-        toast.error('Não foi possível mudar de item. Verifique a ligação à internet.');
+        avisoErro(mensagemErro(e));
       }
-      // Once everything is sent, confirm against the database (also undoes a failed change)
-      if (envio.terminar()) {
-        await fetchEscala();
-        setAMudar(false);
-      }
-    });
+      await lerOutraVez();
+    }, true);
+    abrir(null);
+    await lerOutraVez();
   };
 
-  const handleReset = async () => {
-    const ok = await confirmar({
-      titulo: 'Reiniciar o culto?',
-      descricao: 'Todos os itens voltam ao estado inicial e as horas de início registadas são apagadas.',
-      confirmar: 'Reiniciar',
-      destrutivo: true,
-    });
-    if (!ok) return;
+  if (vista && (manda || vista === 'lista')) {
+    return (
+      <Aberto key={vista} titulo={TITULOS[vista]} base={base} fechar={() => abrir(null)}>
+        {vista === 'lista' && <>{manda && <p className="text-muted-foreground">Toca num momento para passar para ele.</p>}<div className="-mx-2 rounded-xl bg-secondary p-3 text-foreground">{lista}</div></>}
+        {vista === 'trocar' && <TrocarPessoa eventoId={evento.id} escala={escala} cargos={cargos} membros={membros} editar={permissoes.editar} onTrocado={trocado} />}
+        {vista === 'mensagem' && <MensagemTribuna eventoId={evento.id} ativa={mensagem} onMudada={texto => { mensagemMudada(texto); abrir(null); }} />}
+        {vista === 'opcoes' && (
+          <div className="space-y-6">
+            <section className="space-y-3" aria-labelledby="projecao">
+              <h2 id="projecao" className="text-2xl font-bold">Projeção</h2>
+              <MiniaturaProjecao eventoId={evento.id} />
+              <Button asChild variant="outline" className={CONTORNO}><a href={projecao.href} target="_blank" rel="noopener" onClick={projecao.abrir}>Abrir a projeção noutro ecrã</a></Button>
+            </section>
+            <section className="space-y-3" aria-labelledby="este-culto">
+              <h2 id="este-culto" className="text-2xl font-bold">Este culto</h2>
+              <Button asChild variant="outline" className={CONTORNO}><Link href={`${base}/culto`}>{permissoes.editar ? 'Mudar o programa' : 'Ver o programa'}</Link></Button>
+              <Button asChild variant="outline" className={CONTORNO}><Link href={`${base}/culto/enviar`}>Enviar o programa</Link></Button>
+              {estado === 'a-decorrer' && <Button variant="outline" className={CONTORNO} onClick={() => { passarPara(null); abrir(null); }}>Fazer uma pausa</Button>}
+            </section>
+            {estado !== 'por-comecar' && estado !== 'vazio' && (
+              <div className="border-t pt-6">
+                <Button variant="outline" className={cn(CONTORNO, 'border-destructive text-destructive hover:text-destructive')} onClick={async () => {
+                  if (!await confirmar({
+                    titulo: 'Reiniciar o culto?',
+                    descricao: 'Volta tudo ao princípio, como se ainda não tivesse começado. O programa e as pessoas ficam como estão.',
+                    confirmar: 'Reiniciar o culto',
+                    destrutivo: true,
+                  })) return;
+                  reiniciar();
+                  abrir(null);
+                }}>Reiniciar o culto</Button>
+              </div>
+            )}
+          </div>
+        )}
+      </Aberto>
+    );
+  }
 
-    const { error } = await supabase.from('dbEscalas').update({ status: null, hora_inicio: null }).eq('evento_id', id);
-    if (error) toast.error('Não foi possível reiniciar o culto.');
-    await fetchEscala();
-  };
-
-  const handleNext = () => {
-    const next = indiceSeguinte(escala);
-    if (next !== -1) handleSetCurrent(escala[next].id);
-    else if (indiceAtual(escala) !== -1) handleSetCurrent(null); // last item → finish
-  };
-
-  const handlePrevious = () => {
-    if (indiceAtual(escala) === -1) return;
-    const prev = indiceAnterior(escala);
-    handleSetCurrent(prev !== -1 ? escala[prev].id : null);
-  };
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(shareUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  // --- Assignment (schedule items and staff roles) ---
-
-  /** Replace participant `indice` of an item and save the whole list. */
-  const alterarParticipante = async (item: EscalaItem, indice: number, alterar: (p: Participante) => Participante) => {
-    const lista = participantesDoItem(item).map((p, i) => (i === indice ? alterar(p) : p));
-    setEscala(prev => prev.map(i => (i.id === item.id ? { ...i, participantes: lista } : i)));
-    const erro = await guardarParticipantes(item.id, lista, cargos);
-    if (erro) {
-      toast.error(erro);
-      await fetchEscala();
-      throw new Error(erro);
-    }
-  };
-
-  const nomeMembro = (id: number | null) => membros.find(m => m.id === id)?.nome ?? null;
-
-  const guardarAtribuicao = async (valores: ValoresAtribuicao) => {
-    if (!atribuicao) return;
-
-    if (atribuicao.alvo === 'item') {
-      await alterarParticipante(atribuicao.item, atribuicao.indice, (p) => atribuicao.modo === 'substituir'
-        ? { ...p, substituto_id: valores.pessoaId, substituto_nome: nomeMembro(valores.pessoaId), motivo_substitucao: valores.motivo || null }
-        : { papel: p.papel ?? null, pessoa_id: valores.pessoaId, nome: valores.pessoaId ? nomeMembro(valores.pessoaId) : valores.pessoaNome });
-      return;
-    }
-
-    const updates: Record<string, unknown> = atribuicao.modo === 'substituir'
-      ? { substituto_id: valores.pessoaId, motivo_substitucao: valores.motivo || null, confirmado: false }
-      : { pessoa_id: valores.pessoaId, pessoa_nome: valores.pessoaNome, substituto_id: null, motivo_substitucao: null, confirmado: true };
-    const { error } = await supabase.from('dbEventoCargos').update(updates).eq('id', atribuicao.cargo.id);
-    if (error) {
-      toast.error('Erro ao guardar.');
-      throw error;
-    }
-    await fetchCargos();
-  };
-
-  const removerSubstituicao = async () => {
-    if (!atribuicao) return;
-    if (atribuicao.alvo === 'item') {
-      await alterarParticipante(atribuicao.item, atribuicao.indice, (p) => ({ ...p, substituto_id: null, substituto_nome: null, motivo_substitucao: null }));
-      return;
-    }
-    const { error } = await supabase.from('dbEventoCargos').update({ substituto_id: null, motivo_substitucao: null }).eq('id', atribuicao.cargo.id);
-    if (error) {
-      toast.error('Erro ao remover a substituição.');
-      throw error;
-    }
-    await fetchCargos();
-  };
-
-  // Current values for the dialog
-  const alvoAtribuicao: { pessoa_id?: number | null; nome?: string | null; substituto_id?: number | null; motivo_substitucao?: string | null } | undefined =
-    atribuicao?.alvo === 'item'
-      ? participantesDoItem(atribuicao.item)[atribuicao.indice]
-      : atribuicao?.alvo === 'cargo'
-        ? { ...atribuicao.cargo, nome: atribuicao.cargo.pessoa_id ? null : atribuicao.cargo.pessoa_nome }
-        : undefined;
-
-  if (loading && !evento) return <div className="flex h-screen items-center justify-center"><Loader2 className="animate-spin h-8 w-8" /></div>;
-  if (!evento) return <div className="p-10 text-center">Evento não encontrado</div>;
-  if (!permissoes.papel) return <Aviso titulo="Não tens acesso à igreja deste culto" />;
-
-  /** What this person can do with a staff role: assign, only substitute (sound desk) or nothing. */
-  const modoCargo = (cargo: EventoCargo): 'atribuir' | 'substituir' | null => {
-    if (permissoes.marcar(cargo.funcao_id)) return cargo.pessoa_id ? 'substituir' : 'atribuir';
-    return permissoes.aoVivo && (cargo.pessoa_id || cargo.pessoa_nome) ? 'substituir' : null;
-  };
+  const principal = estado === 'por-comecar' ? 'Começar o culto' : estado === 'parado' ? 'Continuar o culto' : seguinte ? 'Passar ao seguinte' : 'Terminar o culto';
+  const parado = { vazio: 'Este culto ainda não tem programa', 'por-comecar': 'O culto ainda não começou', parado: 'O culto está em pausa', terminado: 'O culto terminou', 'a-decorrer': '' }[estado];
 
   return (
-    <div className="min-h-screen bg-background p-4 md:p-8 pb-32">
-
-      {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4 border-b pb-6">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" asChild>
-            <Link href="/liturgia/agenda"><ArrowLeft className="h-5 w-5" /></Link>
-          </Button>
-          <div>
-            <h1 className="text-3xl md:text-4xl font-bold tracking-tight">
-              {evento.titulo || "Culto"}
-            </h1>
-            <p className="text-muted-foreground text-lg md:text-xl mt-1">
-              {formatarDataEvento(evento.data)}
-              {evento.hora && <> · {evento.hora.slice(0, 5)}</>}
-            </p>
-            <PrevisaoCultoBadge escala={escala} evento={evento} className="mt-3" />
-          </div>
-        </div>
-
-        <div className="flex gap-2 flex-wrap">
-          {permissoes.aoVivo && (
-            <>
-              <Button variant="outline" className="gap-2" onClick={handleReset} title="Reiniciar estado do culto">
-                <RefreshCw className="w-4 h-4" />
-                <span className="hidden sm:inline">Reiniciar</span>
-              </Button>
-              <MensagemProjecaoDialog evento={evento} onAtualizado={(msg) => setEvento({ ...evento, mensagem_projecao: msg })} />
-            </>
+    <div className="flex min-h-dvh flex-col">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 border-b px-5 lg:flex-row-reverse">
+        <div className="flex flex-wrap items-center gap-x-4">
+          {manda && (
+            <a href={projecao.href} target="_blank" rel="noopener" onClick={projecao.abrir} className={cn(SO_TEXTO, 'hidden lg:inline-flex', projecao.ligada && 'text-sucesso')}>
+              {projecao.ligada ? 'Projeção ligada' : 'Abrir a projeção'}
+            </a>
           )}
-          <Button variant="outline" className="gap-2" onClick={() => setIsShareOpen(true)}>
-            <Share2 className="w-4 h-4" />
-            <span className="hidden sm:inline">Partilhar</span>
-          </Button>
-          <Button variant="outline" asChild className="gap-2">
-            <Link href={`/present/${id}`} target="_blank">
-              <ExternalLink className="w-4 h-4" />
-              <span className="hidden sm:inline">Projeção</span>
-            </Link>
-          </Button>
-          {permissoes.abrirEditar && (
-            <Button variant="default" asChild className="gap-2">
-              <Link href={`/liturgia/evento/${id}/culto`}>
-                <Edit3 className="w-4 h-4" />
-                <span className="hidden sm:inline">Editar</span>
-              </Link>
-            </Button>
-          )}
+          <Link href="/" className={cn(SO_TEXTO, '-ml-2 lg:ml-0')}>Sair</Link>
         </div>
-      </div>
+        <h1 className="font-bold">{nome}</h1>
+        <button type="button" onClick={() => abrir('lista')} className={cn(SO_TEXTO, '-mr-2 lg:hidden')}>Lista toda</button>
+      </header>
 
-      <div className="space-y-6 max-w-5xl mx-auto">
-
-        {/* STAFF / EQUIPA SECTION */}
-        {cargos.length > 0 && (
-          <div className="mb-8">
-            <h2 className="text-2xl font-bold mb-4 flex items-center gap-2">
-              <User className="h-6 w-6 text-primary" /> Equipa de Apoio
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {juntosPorFuncao(cargos).map(cargo => {
-                const modo = modoCargo(cargo);
-                return (
-                <Card key={cargo.id} className="overflow-hidden border shadow-sm hover:shadow-md transition-shadow">
-                  <CardContent className="p-4 relative">
-                    <div className="flex justify-between items-start mb-2">
-                      <Badge className="text-white" style={{ backgroundColor: cargo.funcao?.cor || 'gray' }}>
-                        {cargo.funcao?.nome}
-                      </Badge>
-                      {modo && (
-                        <Button
-                          variant="ghost" size="icon" className="h-6 w-6 -mr-2 -mt-2"
-                          title={modo === 'substituir' ? 'Substituir' : 'Definir pessoa'}
-                          onClick={() => setAtribuicao({ alvo: 'cargo', cargo, modo })}
-                        >
-                          <Edit3 className="w-3 h-3" />
-                        </Button>
-                      )}
-                    </div>
-
-                    <div className="text-lg font-medium truncate">
-                      {cargo.substituto_id ? (
-                        <div className="flex flex-col">
-                          <span className="line-through text-muted-foreground text-sm">{nomeOriginal(cargo)}</span>
-                          <span className="text-primary font-bold">{cargo.substituto?.nome}</span>
-                        </div>
-                      ) : (
-                        nomeOriginal(cargo) || <span className="text-muted-foreground italic text-sm font-normal">Não definido</span>
-                      )}
-                    </div>
-
-                    {cargo.confirmado && (
-                      <div className="absolute bottom-2 right-2 text-green-500">
-                        <Check className="w-4 h-4" />
-                      </div>
-                    )}
-
-                    {cargo.substituto_id && cargo.motivo_substitucao && (
-                      <div className="mt-2 text-xs text-muted-foreground italic">
-                        Obs: {cargo.motivo_substitucao}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-                );
-              })}
-            </div>
-            <div className="my-8 border-b border-border/50" />
-          </div>
-        )}
-
-        {/* TIMELINE SECTION */}
-        {escala.map((item, index) => {
-          if (item.tipo === 'seccao') {
-            return (
-              <div key={item.id} className="mt-12 mb-6 border-b-2 border-primary/20 pb-2">
-                <h2 className="text-3xl font-bold tracking-tight text-primary">{item.titulo}</h2>
+      <div className="flex flex-1 flex-col lg:grid lg:grid-cols-[1fr_24rem]">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <section aria-live="polite" className="bg-primary px-5 py-6 text-primary-foreground lg:px-8 lg:py-10">
+            {atual ? (
+              <div className="space-y-1">
+                <p className="font-bold">Agora</p>
+                <h2 className="text-[2.5rem] leading-tight font-bold wrap-anywhere lg:text-6xl">{atual.titulo}</h2>
+                <p className="text-2xl wrap-anywhere lg:text-3xl"><Quem item={atual} cargos={cargos} /></p>
+                {atual.observacoes && <p className="pt-1 whitespace-pre-line">{atual.observacoes}</p>}
               </div>
-            );
-          }
+            ) : (
+              <div className="space-y-1">
+                <h2 className="text-[2rem] leading-tight font-bold lg:text-5xl">{parado}</h2>
+                {estado === 'por-comecar' && <p className="text-xl">{evento.titulo}{evento.hora && `, às ${evento.hora.slice(0, 5)}`}</p>}
+                {estado === 'por-comecar' && !hoje && <p className="text-xl">Atenção: este culto não é hoje, é {formatarDataEvento(evento.data)}.</p>}
+              </div>
+            )}
+            {atual && <p className="pt-4">Momento {numero} de {total}</p>}
+          </section>
+          {atual && <div className="bg-primary px-5 pb-5 text-primary-foreground empty:hidden lg:px-8"><TempoDoMomento item={atual} /></div>}
 
-          const { inicio, fim, duracao } = formatarTempoItem(item);
-          const participantes = participantesDoItem(item);
-          const resolvidos = resolverParticipantes(participantes, cargos);
-
-          return (
-            <Card id={`card-${item.id}`} key={item.id} className={cn(
-              "transition-all duration-300 border-l-8 shadow-sm scroll-mt-24",
-              item.status === 'atual' ? "border-l-red-500 bg-red-50/50 ring-2 ring-red-500" :
-                (item.status === 'concluido' ? "border-l-gray-300 opacity-60" : "hover:bg-accent/5"),
-              !item.status && item.tipo === 'musica' && "border-l-blue-500",
-              !item.status && item.tipo === 'responsabilidade' && "border-l-green-500",
-              !item.status && item.tipo === 'fixo' && "border-l-gray-300"
-            )}>
-              <CardContent className="p-4 md:p-6 flex items-center gap-4 md:gap-6 relative">
-
-                {item.status === 'atual' && (
-                  <div className="absolute top-0 right-0 bg-red-500 text-white text-xs font-bold px-3 py-1 rounded-bl-lg animate-pulse uppercase tracking-widest">
-                    NO AR
-                  </div>
-                )}
-
-                <div className="flex flex-col items-center justify-center min-w-[3rem] md:min-w-[4rem]">
-                  <div className={cn(
-                    "w-10 h-10 md:w-12 md:h-12 rounded-full flex items-center justify-center font-bold text-lg md:text-xl",
-                    item.status === 'atual' ? "bg-red-100 text-red-600" : "bg-muted text-foreground/80"
-                  )}>
-                    {index + 1}
-                  </div>
-                  <div className="mt-2 text-muted-foreground opacity-50">
-                    {item.tipo === 'musica' && <Music className="w-5 h-5" />}
-                    {item.tipo === 'responsabilidade' && <User className="w-5 h-5" />}
-                    {item.tipo === 'fixo' && <FileText className="w-5 h-5" />}
-                  </div>
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-xl md:text-2xl font-semibold mb-2">{item.titulo}</h3>
-
-                  {(inicio || fim || duracao) && (
-                    <div className="flex items-center gap-3 mb-3 text-xs text-muted-foreground flex-wrap">
-                      <Clock className="w-3 h-3 shrink-0" />
-                      {inicio && <span>Início: <strong>{inicio}</strong></span>}
-                      {fim && (
-                        <span className={item.hora_fim_fixa ? "text-amber-600 font-semibold" : ""}>
-                          Fim: <strong>{fim}</strong>{item.hora_fim_fixa ? " (fixo)" : " (aprox.)"}
-                        </span>
-                      )}
-                      {!fim && duracao && <span>Duração: <strong>{duracao}</strong></span>}
-                    </div>
-                  )}
-
-                  <div className="text-xl md:text-3xl text-foreground/90 font-light flex flex-col gap-1">
-                    {(item.tipo === 'musica' || item.musica) && (
-                      <span className={cn("flex items-center gap-2", item.musica ? "text-blue-600 font-medium" : "text-muted-foreground italic text-lg")}>
-                        {item.tipo !== 'musica' && <Music className="w-5 h-5 shrink-0 opacity-60" />}
-                        {item.musica || "(Música não definida)"}
-                      </span>
-                    )}
-                    {participantes.map((p, pi) => {
-                      if (p.funcao_id) {
-                        return resolvidos[pi].map((r, ri) => (
-                          <span key={`${pi}-${ri}`} className="flex flex-wrap items-center gap-2 text-green-600 font-medium" title="Muda-se na Equipa de Apoio">
-                            {r.original && <span className="line-through text-muted-foreground text-sm font-normal">{r.original}</span>}
-                            {r.nome || <span className="text-muted-foreground italic text-lg">(função por definir)</span>}
-                            <Badge variant="outline" className="text-[10px] font-normal"><Link2 className="w-3 h-3 mr-1" />{r.funcao ?? 'função'}</Badge>
-                            {p.papel && <span className="text-sm text-muted-foreground">({p.papel})</span>}
-                          </span>
-                        ));
-                      }
-                      const r = resolvidos[pi][0];
-                      return (
-                        <span key={pi} className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            className="flex items-center gap-2 group text-left disabled:pointer-events-none"
-                            disabled={!permissoes.editar}
-                            onClick={() => setAtribuicao({ alvo: 'item', item, indice: pi, modo: 'atribuir' })}
-                          >
-                            <span className={r.nome ? "text-green-600 font-medium hover:underline flex flex-col items-start" : "text-muted-foreground italic text-lg hover:underline decoration-dashed"}>
-                              {r.original ? (
-                                <>
-                                  <span className="line-through text-muted-foreground text-sm font-normal">{r.original}</span>
-                                  <span className="flex items-center gap-1 font-bold">
-                                    {r.nome}
-                                    <Badge variant="outline" className="text-[10px] h-4 px-1 py-0 border-green-200 bg-green-50 text-green-700">Sub</Badge>
-                                  </span>
-                                </>
-                              ) : (
-                                r.nome || (permissoes.editar ? "(Clique para definir pessoa)" : "(Por definir)")
-                              )}
-                            </span>
-                            {!r.nome && <Edit3 className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />}
-                          </button>
-                          {p.papel && <span className="text-sm text-muted-foreground">({p.papel})</span>}
-                          {p.nome && permissoes.aoVivo && (
-                            <button
-                              type="button"
-                              className="text-xs text-muted-foreground hover:text-yellow-600 inline-flex items-center"
-                              onClick={() => setAtribuicao({ alvo: 'item', item, indice: pi, modo: 'substituir' })}
-                            >
-                              <RefreshCw className="w-3 h-3 mr-1" /> Substituir
-                            </button>
-                          )}
-                        </span>
-                      );
-                    })}
-                    {item.tipo === 'fixo' && item.observacoes && (
-                      <span className="text-muted-foreground italic text-lg">{item.observacoes}</span>
-                    )}
-                  </div>
-                  {item.tipo !== 'fixo' && item.observacoes && (
-                    <div className="mt-3 text-sm text-muted-foreground bg-muted/30 p-2 rounded inline-block">
-                      <span className="font-semibold mr-1">Obs:</span> {item.observacoes}
-                    </div>
-                  )}
-                </div>
-
-                {permissoes.aoVivo && <div className="flex flex-col gap-2">
-                  {item.status === 'atual' ? (
-                    <Button size="sm" variant="destructive" onClick={() => handleSetCurrent(null)}>
-                      <StopCircle className="w-4 h-4 mr-2" /> Parar
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant={item.status === 'concluido' ? "ghost" : "secondary"}
-                      onClick={() => handleSetCurrent(item.id)}
-                    >
-                      <PlayCircle className="w-4 h-4 mr-2" />
-                      {item.status === 'concluido' ? "Repetir" : "Iniciar"}
-                    </Button>
-                  )}
-                </div>}
-
-              </CardContent>
-            </Card>
-          );
-        })}
-
-        {escala.length === 0 && (
-          <div className="text-center py-16 border-2 border-dashed rounded-lg text-muted-foreground">
-            Esta escala ainda não tem itens. {permissoes.editar && <Link className="underline" href={`/liturgia/evento/${id}/culto`}>Adicionar itens</Link>}
+          <div className="space-y-4 px-5 py-5 lg:px-8">
+            {mensagem && (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 rounded-xl bg-falta px-4 py-2 text-falta-foreground">
+                <p className="min-w-0 wrap-anywhere">No ecrã da tribuna: <b>{mensagem}</b></p>
+                {manda && <button type="button" onClick={tirarMensagem} className={cn(SO_TEXTO, '-ml-2 text-falta-foreground underline')}>Tirar do ecrã</button>}
+              </div>
+            )}
+            {seguinte ? (
+              <section aria-label="A seguir">
+                <p className="text-muted-foreground">{estado === 'por-comecar' ? 'Começa com' : 'A seguir'}</p>
+                <h2 className="text-[1.625rem] leading-tight font-bold wrap-anywhere">{seguinte.titulo}</h2>
+                <p className="text-xl wrap-anywhere">{detalhe(seguinte, cargos)}</p>
+              </section>
+            ) : estado === 'a-decorrer' && <p className="text-xl">Este é o último momento.</p>}
+            {(estado === 'a-decorrer' || estado === 'por-comecar') && <FimDoCulto escala={escala} evento={evento} />}
+            {estado === 'vazio' && permissoes.editar && <Button asChild variant="outline" className={CONTORNO}><Link href={`${base}/culto`}>Fazer o programa</Link></Button>}
           </div>
-        )}
+
+          {manda && (
+            <div className="mt-auto space-y-3 border-t bg-background px-5 pt-4 pb-3 lg:px-8 lg:pb-8 [@media(min-height:36rem)]:sticky [@media(min-height:36rem)]:bottom-0">
+              {falhou && <p role="alert" className="rounded-xl border-2 border-destructive px-4 py-2 font-bold text-destructive">Não foi possível mudar. Verifica a ligação à internet e tenta outra vez.</p>}
+              <div className="flex flex-col gap-3 lg:flex-row-reverse">
+                {estado === 'terminado' ? <Button asChild className={cn(ENORME, 'lg:flex-2')}><Link href="/">Ir para o início</Link></Button>
+                  : estado !== 'vazio' && (
+                    <Button className={cn(ENORME, 'lg:flex-2')} onClick={() => passarPara(seguinte?.id ?? null)}>{principal}</Button>
+                  )}
+                {voltarAtras && <Button variant="outline" className={cn(CONTORNO, 'lg:flex-1')} onClick={voltarAtras}>Enganei-me, voltar atrás</Button>}
+              </div>
+              <p role="status" className="sr-only">{aEnviar ? 'A mudar' : ''}</p>
+            </div>
+          )}
+          {manda && (
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3 px-5 pb-5 lg:hidden">
+              <Button variant="secondary" className={DISCRETO} onClick={() => abrir('trocar')}>Trocar pessoa</Button>
+              <Button variant="secondary" className={DISCRETO} onClick={() => abrir('mensagem')}>Mensagem à tribuna</Button>
+              <button type="button" className={cn(SO_TEXTO, 'col-span-full')} onClick={() => abrir('opcoes')}>Mais opções</button>
+            </div>
+          )}
+        </div>
+
+        <aside aria-label="Todos os momentos" className="hidden bg-secondary p-5 text-foreground lg:flex lg:flex-col lg:gap-5">
+          <div className="space-y-3">
+            <h2 className="text-xl font-bold">Todos os momentos</h2>
+            {lista}
+          </div>
+          {manda && (
+            <div className="sticky bottom-0 mt-auto space-y-3 bg-secondary py-3">
+              <Button variant="secondary" className={DISCRETO} onClick={() => abrir('trocar')}>Trocar pessoa</Button>
+              <Button variant="secondary" className={DISCRETO} onClick={() => abrir('mensagem')}>Mensagem à tribuna</Button>
+              <button type="button" className={cn(SO_TEXTO, 'w-full')} onClick={() => abrir('opcoes')}>Mais opções</button>
+            </div>
+          )}
+        </aside>
       </div>
-
-      <PreVisualizacaoProjecao eventoId={evento.id} />
-
-      {/* Footer Navigation */}
-      {permissoes.aoVivo && <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur border-t shadow-lg flex justify-center items-center gap-4 z-50">
-        <Button size="lg" variant="secondary" onClick={handlePrevious} disabled={indiceAtual(escala) === -1} className="w-36 md:w-40 shadow-sm border">
-          <ChevronUp className="w-5 h-5 mr-2" /> Anterior
-        </Button>
-
-        <div className="h-8 w-[1px] bg-border mx-2" />
-
-        <Button size="lg" variant="default" onClick={handleNext} disabled={escala.length === 0} className="w-36 md:w-40 shadow-md bg-blue-600 hover:bg-blue-700 text-white relative">
-          Próximo <ChevronDown className="w-5 h-5 ml-2" />
-          {aMudar && <Loader2 className="w-3 h-3 animate-spin absolute top-1 right-1 opacity-70" aria-label="A guardar" />}
-        </Button>
-      </div>}
-
-      {/* Share Dialog */}
-      <Dialog open={isShareOpen} onOpenChange={setIsShareOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Partilhar escala</DialogTitle>
-            <DialogDescription>
-              Partilhe este código QR ou link com os diáconos e participantes.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex items-center justify-center py-6">
-            <div className="p-4 bg-white rounded-lg shadow-sm w-48 h-48 flex items-center justify-center border">
-              <QRCode value={shareUrl} size={160} />
-            </div>
-          </div>
-          <div className="flex items-center space-x-2">
-            <div className="grid flex-1 gap-2">
-              <Label htmlFor="link" className="sr-only">Link</Label>
-              <Input id="link" defaultValue={shareUrl} readOnly />
-            </div>
-            <Button size="sm" className="px-3" onClick={handleCopy}>
-              <span className="sr-only">Copiar</span>
-              {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-            </Button>
-          </div>
-          <DialogFooter className="sm:justify-between sm:space-x-2">
-            <Button type="button" variant="secondary" onClick={() => window.open(shareUrl, '_blank')}>
-              <ExternalLink className="w-4 h-4 mr-2" />
-              Abrir página
-            </Button>
-            <Button type="button" variant="ghost" onClick={() => setIsShareOpen(false)}>
-              Fechar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Assign / substitute a person (schedule item or staff role) */}
-      <AtribuirPessoaDialog
-        open={!!atribuicao}
-        onOpenChange={(open) => { if (!open) setAtribuicao(null); }}
-        titulo={
-          atribuicao?.alvo === 'item'
-            ? (atribuicao.modo === 'substituir' ? `Substituir em: ${atribuicao.item.titulo}` : atribuicao.item.titulo)
-            : (atribuicao?.modo === 'substituir' ? 'Substituir no cargo' : 'Definir cargo')
-        }
-        descricao={atribuicao?.alvo === 'cargo' ? atribuicao.cargo.funcao?.nome : undefined}
-        modo={atribuicao?.modo ?? 'atribuir'}
-        permiteExterno={atribuicao?.alvo === 'item' || !!(atribuicao?.alvo === 'cargo' && atribuicao.cargo.funcao?.permite_externo)}
-        membros={membros}
-        inicial={{
-          pessoaId: (atribuicao?.modo === 'substituir' ? alvoAtribuicao?.substituto_id : alvoAtribuicao?.pessoa_id) ?? null,
-          pessoaNome: atribuicao?.modo === 'atribuir' && !alvoAtribuicao?.pessoa_id ? alvoAtribuicao?.nome ?? null : null,
-          motivo: alvoAtribuicao?.motivo_substitucao ?? '',
-        }}
-        onGuardar={guardarAtribuicao}
-        onRemoverSubstituicao={alvoAtribuicao?.substituto_id ? removerSubstituicao : undefined}
-      />
     </div>
   );
+}
+
+export default function EventoPage() {
+  return <Suspense><DuranteOCulto /></Suspense>;
 }

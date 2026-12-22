@@ -28,7 +28,7 @@ export function mensagemErro(e: unknown): string {
 
 export const avisoErro = (texto: string) => { toast.error(texto, TOAST); };
 
-/** Success message, with "Desfazer" when there is a way back. */
-export function avisoFeito(texto: string, desfazer?: () => void) {
-    toast.success(texto, { ...TOAST, action: desfazer && { label: 'Desfazer', onClick: desfazer } });
+/** Success message, with "Desfazer" when there is a way back. `emCima` for pages with their main button at the bottom. */
+export function avisoFeito(texto: string, desfazer?: () => void, emCima = false) {
+    toast.success(texto, { ...TOAST, ...(emCima && { position: 'top-center' as const }), action: desfazer && { label: 'Desfazer', onClick: desfazer } });
 }
