@@ -1,19 +1,19 @@
 'use client';
 
-import { CSSProperties, useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import { ImageUp, Loader2, Music, Save, X } from 'lucide-react';
+import { CSSProperties, useState } from 'react';
+import { Loader2, Music } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { faltaMigracao, MSG_MIGRACAO } from '@/lib/acoes';
+import { cn } from '@/lib/utils';
 import { LiturgiaConfig } from '@/types/database';
 import { useChurch } from '@/components/church-provider';
-import { CONFIG_PADRAO, useLiturgiaConfig } from '@/hooks/use-liturgia-config';
 import { ColorPicker } from '@/components/color-picker';
+import { OPCAO, OPCAO_LIGADA } from '@/components/culto/pergunta-hino';
+import { avisoErro, avisoFeito, BOTAO, CAMPO, mensagemErro } from '@/components/escala/estilo';
+import { Caixa, MaisOpcoes, PAGINA, Pergunta, PRINCIPAL, Voltar } from '@/components/simples/pecas';
+import { CONFIG_PADRAO, useLiturgiaConfig } from '@/hooks/use-liturgia-config';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 
 type Tema = Pick<LiturgiaConfig, 'cor_fundo' | 'cor_texto' | 'cor_destaque'>;
@@ -29,7 +29,7 @@ const TEMAS: { nome: string; tema: Tema }[] = [
 function PreVisualizacao({ config }: { config: LiturgiaConfig }) {
     const estilo = { backgroundColor: config.cor_fundo, color: config.cor_texto } as CSSProperties;
     return (
-        <div className="aspect-video w-full rounded-lg overflow-hidden border shadow-inner relative flex flex-col items-center justify-center gap-2 p-4 text-center" style={estilo}>
+        <div aria-hidden className="aspect-video w-full rounded-lg overflow-hidden border shadow-inner relative flex flex-col items-center justify-center gap-2 p-4 text-center" style={estilo}>
             {config.logo_url && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={config.logo_url} alt="" className="absolute top-3 left-4 h-6 w-auto object-contain" />
@@ -49,161 +49,118 @@ function PreVisualizacao({ config }: { config: LiturgiaConfig }) {
     );
 }
 
-export default function ProjecaoConfigPage() {
-    const { selectedChurchId, selectedChurch } = useChurch();
-    const { config: guardada, loading } = useLiturgiaConfig(selectedChurchId);
-    const [config, setConfig] = useState<LiturgiaConfig | null>(null);
+function Formulario({ guardada, igrejaId }: { guardada: LiturgiaConfig; igrejaId: number }) {
+    const [config, setConfig] = useState(guardada);
     const [aGuardar, setAGuardar] = useState(false);
     const [aEnviar, setAEnviar] = useState(false);
 
-    useEffect(() => { setConfig(guardada); }, [guardada]);
-
-    const set = <K extends keyof LiturgiaConfig>(campo: K, valor: LiturgiaConfig[K]) => {
-        setConfig(c => (c ? { ...c, [campo]: valor } : c));
-    };
+    const set = <K extends keyof LiturgiaConfig>(campo: K, valor: LiturgiaConfig[K]) => setConfig(c => ({ ...c, [campo]: valor }));
 
     const enviarLogo = async (ficheiro: File) => {
-        if (!selectedChurchId) return;
         setAEnviar(true);
         const ext = ficheiro.name.split('.').pop() || 'png';
-        const caminho = `logos/igreja-${selectedChurchId}-${Date.now()}.${ext}`;
+        const caminho = `logos/igreja-${igrejaId}-${Date.now()}.${ext}`;
         const { error } = await supabase.storage.from('liturgia').upload(caminho, ficheiro, { upsert: true });
         setAEnviar(false);
         if (error) {
             console.error(error);
-            toast.error('Não foi possível enviar a imagem. A migração da base de dados já foi executada?');
-            return;
+            return avisoErro('Não foi possível enviar a imagem. Verifica a ligação à internet e tenta outra vez.');
         }
         set('logo_url', supabase.storage.from('liturgia').getPublicUrl(caminho).data.publicUrl);
     };
 
     const guardar = async () => {
-        if (!config || !selectedChurchId) return;
         setAGuardar(true);
         const { error } = await supabase
             .from('dbLiturgiaConfig')
-            .upsert({ ...config, igreja_id: selectedChurchId, updated_at: new Date().toISOString() });
+            .upsert({ ...config, igreja_id: igrejaId, updated_at: new Date().toISOString() });
         setAGuardar(false);
         if (error) {
             console.error(error);
-            toast.error(faltaMigracao(error) ? MSG_MIGRACAO : 'Erro ao guardar.');
-            return;
+            return avisoErro(faltaMigracao(error) ? MSG_MIGRACAO : mensagemErro(error));
         }
-        toast.success('Aparência da projeção guardada. Ecrãs abertos atualizam sozinhos.');
+        avisoFeito('Guardado. Os ecrãs que estão abertos mudam sozinhos.');
     };
 
-    if (loading || !config) {
-        return <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
-    }
+    const igual = (t: Tema) => (Object.keys(t) as (keyof Tema)[]).every(c => t[c].toLowerCase() === config[c].toLowerCase());
 
     return (
-        <div className="container mx-auto py-10 px-4 space-y-8 max-w-5xl">
-            <div>
-                <h1 className="text-3xl font-bold tracking-tight">Projeção</h1>
-                <p className="text-muted-foreground">
-                    Ecrã virado para a tribuna{selectedChurch ? ` de ${selectedChurch.local}` : ''}: mostra à equipa o momento atual, o tempo que falta e as mensagens do som.
-                </p>
-            </div>
-
-            <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-                <div className="space-y-6">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-lg">Cores</CardTitle>
-                            <CardDescription>Escolha um tema ou personalize.</CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-6">
-                            <div className="flex flex-wrap gap-2">
-                                {TEMAS.map(t => (
-                                    <button
-                                        key={t.nome}
-                                        type="button"
-                                        onClick={() => setConfig({ ...config, ...t.tema })}
-                                        className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm hover:bg-muted"
-                                    >
-                                        <span className="h-4 w-4 rounded-full border" style={{ background: `linear-gradient(135deg, ${t.tema.cor_fundo} 50%, ${t.tema.cor_destaque} 50%)` }} />
-                                        {t.nome}
-                                    </button>
-                                ))}
-                            </div>
-                            <div className="grid gap-6 sm:grid-cols-3">
-                                <div className="space-y-2"><Label>Fundo</Label><ColorPicker value={config.cor_fundo} onChange={v => set('cor_fundo', v)} cores={['#000000', '#111827', '#0b1f3a', '#0f2e22', '#ffffff']} /></div>
-                                <div className="space-y-2"><Label>Texto</Label><ColorPicker value={config.cor_texto} onChange={v => set('cor_texto', v)} cores={['#ffffff', '#f8fafc', '#111827', '#000000']} /></div>
-                                <div className="space-y-2"><Label>Destaque</Label><ColorPicker value={config.cor_destaque} onChange={v => set('cor_destaque', v)} cores={['#facc15', '#38bdf8', '#86efac', '#2563eb', '#f97316']} /></div>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-lg">Logótipo</CardTitle>
-                            <CardDescription>Aparece no ecrã de espera e no canto durante o culto.</CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-3">
-                            {config.logo_url && (
-                                <div className="flex items-center gap-3">
-                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img src={config.logo_url} alt="Logótipo" className="h-16 w-auto rounded border bg-muted object-contain p-1" />
-                                    <Button variant="ghost" size="sm" onClick={() => set('logo_url', null)}><X className="h-4 w-4 mr-1" /> Remover</Button>
-                                </div>
-                            )}
-                            <div className="flex flex-wrap gap-2">
-                                <Button variant="outline" asChild disabled={aEnviar}>
-                                    <label className="cursor-pointer">
-                                        {aEnviar ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <ImageUp className="h-4 w-4 mr-2" />}
-                                        Enviar imagem
-                                        <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) enviarLogo(f); e.target.value = ''; }} />
-                                    </label>
-                                </Button>
-                                <Input
-                                    placeholder="…ou cole o endereço de uma imagem"
-                                    value={config.logo_url ?? ''}
-                                    onChange={e => set('logo_url', e.target.value || null)}
-                                    className="flex-1 min-w-48"
-                                />
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader><CardTitle className="text-lg">Conteúdo</CardTitle></CardHeader>
-                        <CardContent className="space-y-5">
-                            <div className="flex items-center justify-between gap-4">
-                                <Label htmlFor="relogio">Mostrar relógio</Label>
-                                <Switch id="relogio" checked={config.mostrar_relogio} onCheckedChange={v => set('mostrar_relogio', v)} />
-                            </div>
-                            <div className="flex items-center justify-between gap-4">
-                                <Label htmlFor="seguinte">Mostrar &ldquo;A seguir&rdquo;</Label>
-                                <Switch id="seguinte" checked={config.mostrar_seguinte} onCheckedChange={v => set('mostrar_seguinte', v)} />
-                            </div>
-                            <div className="space-y-2">
-                                <Label>Nota para a equipa antes do culto (opcional)</Label>
-                                <Textarea
-                                    value={config.mensagem_espera ?? ''}
-                                    onChange={e => set('mensagem_espera', e.target.value || null)}
-                                    placeholder="Ex: Tribuna: confirmem os microfones antes de começar."
-                                />
-                                <p className="text-xs text-muted-foreground">
-                                    Aparece no ecrã de espera. Se o culto tiver hora de início, mostra também a contagem decrescente.
-                                    Durante o culto, as mensagens do som enviam-se no controlo ao vivo (&ldquo;Mensagem à tribuna&rdquo;).
-                                </p>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                <div className="space-y-4 lg:sticky lg:top-20 h-fit">
-                    <Label>Pré-visualização</Label>
-                    <PreVisualizacao config={config} />
-                    <div className="flex gap-2">
-                        <Button variant="outline" onClick={() => setConfig({ ...config, ...CONFIG_PADRAO })}>Repor padrão</Button>
-                        <Button className="flex-1" onClick={guardar} disabled={aGuardar}>
-                            {aGuardar ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
-                            Guardar
-                        </Button>
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_380px]">
+            <div className="min-w-0 space-y-8">
+                <section className="space-y-3">
+                    <h2 id="cores" className="text-2xl font-bold">Cores</h2>
+                    <div role="group" aria-labelledby="cores" className="space-y-2.5">
+                        {TEMAS.map(t => (
+                            <button key={t.nome} type="button" aria-pressed={igual(t.tema)} onClick={() => setConfig({ ...config, ...t.tema })} className={cn(OPCAO, igual(t.tema) && OPCAO_LIGADA)}>
+                                <span aria-hidden className="size-8 shrink-0 rounded-full border-2 border-input" style={{ background: `linear-gradient(135deg, ${t.tema.cor_fundo} 50%, ${t.tema.cor_destaque} 50%)` }} />
+                                <span className="min-w-0 flex-1 basis-28">{t.nome}</span>
+                                {igual(t.tema) && <b className="text-lg text-primary">Escolhido</b>}
+                            </button>
+                        ))}
                     </div>
-                </div>
+                    <MaisOpcoes titulo="Escolher outras cores" texto="Fundo, letra e destaque, uma a uma">
+                        <ColorPicker titulo="Fundo" value={config.cor_fundo} onChange={v => set('cor_fundo', v)} cores={['#000000', '#111827', '#0b1f3a', '#0f2e22', '#ffffff']} />
+                        <ColorPicker titulo="Letra" value={config.cor_texto} onChange={v => set('cor_texto', v)} cores={['#ffffff', '#f8fafc', '#111827', '#000000']} />
+                        <ColorPicker titulo="Destaque" value={config.cor_destaque} onChange={v => set('cor_destaque', v)} cores={['#facc15', '#38bdf8', '#86efac', '#2563eb', '#f97316']} />
+                    </MaisOpcoes>
+                </section>
+
+                <section className="space-y-3">
+                    <h2 className="text-2xl font-bold">Logótipo</h2>
+                    <p className="text-muted-foreground">Aparece antes do culto e, mais pequeno, durante o culto.</p>
+                    {config.logo_url && (
+                        <div className="flex flex-wrap items-center gap-4">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={config.logo_url} alt="Logótipo atual" className="h-20 w-auto max-w-full rounded border bg-muted object-contain p-1" />
+                            <Button variant="outline" className={BOTAO} onClick={() => set('logo_url', null)}>Tirar o logótipo</Button>
+                        </div>
+                    )}
+                    <Pergunta id="logo" titulo={aEnviar ? 'A enviar…' : config.logo_url ? 'Escolher outra imagem' : 'Escolher uma imagem'}>
+                        <input id="logo" type="file" accept="image/*" disabled={aEnviar} className={cn(CAMPO, 'py-3')}
+                            onChange={e => { const f = e.target.files?.[0]; if (f) enviarLogo(f); e.target.value = ''; }} />
+                    </Pergunta>
+                    <MaisOpcoes titulo="Usar uma imagem da internet">
+                        <Pergunta id="logo-url" titulo="Endereço da imagem">
+                            <Input id="logo-url" type="url" value={config.logo_url ?? ''} onChange={e => set('logo_url', e.target.value || null)} placeholder="https://" className={CAMPO} />
+                        </Pergunta>
+                    </MaisOpcoes>
+                </section>
+
+                <section className="space-y-3">
+                    <h2 className="text-2xl font-bold">O que aparece</h2>
+                    <Caixa ligada={config.mostrar_relogio} onMudar={v => set('mostrar_relogio', v)} titulo="Mostrar as horas" />
+                    <Caixa ligada={config.mostrar_seguinte} onMudar={v => set('mostrar_seguinte', v)} titulo="Mostrar o que vem a seguir" />
+                    <Pergunta id="espera" titulo="Nota para a equipa antes do culto" ajuda="Durante o culto usa-se “Mensagem à tribuna”.">
+                        <Textarea id="espera" aria-describedby="espera-ajuda" rows={3} value={config.mensagem_espera ?? ''} onChange={e => set('mensagem_espera', e.target.value || null)}
+                            placeholder="Por exemplo: Confirmem os microfones antes de começar." className={CAMPO} />
+                    </Pergunta>
+                </section>
             </div>
+
+            <div className="h-fit space-y-4 lg:sticky lg:top-24">
+                <h2 className="text-2xl font-bold">Como fica</h2>
+                <PreVisualizacao config={config} />
+                <Button className={PRINCIPAL} onClick={guardar} disabled={aGuardar}>{aGuardar ? 'A guardar…' : 'Guardar'}</Button>
+                <Button variant="outline" className={cn(BOTAO, 'w-full')} onClick={() => setConfig({ ...config, ...CONFIG_PADRAO })}>Voltar às cores e opções do princípio</Button>
+            </div>
+        </div>
+    );
+}
+
+export default function ProjecaoConfigPage() {
+    const { selectedChurchId, selectedChurch } = useChurch();
+    const { config, loading } = useLiturgiaConfig(selectedChurchId);
+
+    return (
+        <div className={cn(PAGINA, 'space-y-6 lg:max-w-5xl')}>
+            <div className="space-y-1">
+                <Voltar href="/definicoes">Voltar às definições</Voltar>
+                <h1 className="text-3xl font-bold">Projeção</h1>
+                <p className="text-muted-foreground">O ecrã virado para a tribuna{selectedChurch && ` de ${selectedChurch.local}`}: o momento atual, o tempo que falta e as mensagens.</p>
+            </div>
+            {loading || !selectedChurchId || config?.igreja_id !== selectedChurchId
+                ? <div className="flex justify-center py-10"><Loader2 className="size-8 animate-spin text-muted-foreground" aria-label="A carregar" /></div>
+                : <Formulario key={selectedChurchId} guardada={config} igrejaId={selectedChurchId} />}
         </div>
     );
 }

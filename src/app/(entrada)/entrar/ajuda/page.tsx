@@ -12,7 +12,7 @@ export default function NaoConsigoEntrarPage() {
       <CardContent className="space-y-6">
         <Passos passos={PASSOS_ENTRAR} />
         <p className="border-t pt-4 text-lg">Ainda não dá? Fala com quem te convidou para este site.</p>
-        <Button asChild className="h-auto min-h-14 w-full text-lg"><Link href="/entrar">Voltar a tentar entrar</Link></Button>
+        <Button asChild className="h-auto min-h-14 w-full text-lg whitespace-normal"><Link href="/entrar">Voltar a tentar entrar</Link></Button>
         <Button asChild variant="outline" className="h-auto min-h-14 w-full text-lg whitespace-normal"><Link href="/definir-palavra-passe">Esqueci-me da palavra-passe</Link></Button>
       </CardContent>
     </Card>

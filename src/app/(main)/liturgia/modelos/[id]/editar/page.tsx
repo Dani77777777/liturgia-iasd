@@ -1,40 +1,34 @@
-'use client'; // Client for useParams & Loading state
+'use client';
 
-import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation'; // Need to use useParams in Client Component or params prop in Server Component
-import { supabase } from '@/lib/supabase';
+import { Suspense, useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
+import { Loader2 } from 'lucide-react';
 import { ModelForm } from '@/components/liturgia/model-form';
+import { PAGINA, Voltar } from '@/components/simples/pecas';
+import { supabase } from '@/lib/supabase';
 import { LiturgiaModelo } from '@/types/database';
 
 export default function EditarModeloPage() {
-    const params = useParams();
-    const id = params?.id;
-    const [modelo, setModelo] = useState<LiturgiaModelo | null>(null);
-    const [loading, setLoading] = useState(true);
+  const { id } = useParams<{ id: string }>();
+  const [modelo, setModelo] = useState<LiturgiaModelo | null | undefined>(undefined);
 
+  useEffect(() => {
+    let ativo = true;
+    supabase.from('dbLiturgiaModelos').select('*, cargos:dbModeloCargos(*)').eq('id', id).maybeSingle().then(({ data }) => {
+      if (ativo) setModelo(data);
+    });
+    return () => { ativo = false; };
+  }, [id]);
 
-    useEffect(() => {
-        if (!id) return;
-        const fetchModelo = async () => {
-            const { data } = await supabase
-                .from('dbLiturgiaModelos')
-                .select('*, cargos:dbModeloCargos(*)')
-                .eq('id', id)
-                .single();
-            
-            if (data) setModelo(data);
-            setLoading(false);
-        };
-        fetchModelo();
-    }, [id]);
-
-    if (loading) return <div className="p-10 text-center">A carregar...</div>;
-    if (!modelo) return <div className="p-10 text-center">Modelo não encontrado</div>;
-
+  if (modelo === undefined) return <div className="flex justify-center py-20"><Loader2 className="size-8 animate-spin text-muted-foreground" aria-label="A carregar" /></div>;
+  if (!modelo) {
     return (
-        <div className="container mx-auto py-10 px-4">
-            <h1 className="text-3xl font-bold tracking-tight mb-8">Editar Modelo</h1>
-            <ModelForm initialData={modelo} />
-        </div>
+      <div className={`${PAGINA} space-y-2`}>
+        <Voltar href="/liturgia/modelos">Voltar aos modelos</Voltar>
+        <h1 className="text-3xl font-bold">Não encontrei este modelo</h1>
+        <p>Pode ter sido apagado, ou não há internet.</p>
+      </div>
     );
+  }
+  return <Suspense><ModelForm key={modelo.id} initialData={modelo} /></Suspense>;
 }

@@ -1,439 +1,240 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
-import { Minus, Trash2, Plus, Save, Loader2 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
-import { supabase } from '@/lib/supabase';
-import { LiturgiaModelo, LiturgiaModeloItem, TipoItem, Funcao, ModeloCargo } from '@/types/database';
-import { cn } from '@/lib/utils';
 import { useChurch } from '@/components/church-provider';
-import { ColorPicker } from '@/components/color-picker';
-import { DragHandle, SortableList } from '@/components/sortable-list';
-import { SlotsEditor } from '@/components/liturgia/participantes-editor';
-import { CampoMusica } from '@/components/liturgia/campo-musica';
-import { slotsDoModelo } from '@/lib/participantes';
+import { useConfirmar } from '@/components/confirm-provider';
+import { TIPOS } from '@/components/culto/editar-momento';
+import { avisoErro, avisoFeito, BOTAO, CAMPO, mensagemErro } from '@/components/escala/estilo';
+import { EquipaDoModelo } from '@/components/liturgia/modelo-equipa';
+import { MomentoDoModelo } from '@/components/liturgia/modelo-momento';
+import { Fechar, LinhaMudar, PAGINA, Pergunta, PRINCIPAL, Voltar } from '@/components/simples/pecas';
+import { useVista } from '@/components/simples/vista';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { formatarHino, lerHino } from '@/lib/hinario';
+import { supabase } from '@/lib/supabase';
+import { cn } from '@/lib/utils';
+import { Funcao, LiturgiaModelo, LiturgiaModeloItem } from '@/types/database';
 
-interface ModelFormProps {
-  initialData?: LiturgiaModelo | null;
-}
+const LISTA = '/liturgia/modelos';
 
-export function ModelForm({ initialData }: ModelFormProps) {
+/** People needed in each role (funcao_id → how many). */
+export type Equipa = Map<number, number>;
+
+/** A model: name, who helps and the order. Nothing is saved until "Guardar o modelo". */
+export function ModelForm({ initialData }: { initialData?: LiturgiaModelo | null }) {
   const router = useRouter();
+  const confirmar = useConfirmar();
   const { selectedChurchId } = useChurch();
+  const { ver, abrir, fechar, titulo } = useVista();
 
   const [funcoes, setFuncoes] = useState<Funcao[]>([]);
-  const fetchFuncoes = async () => {
-    if (!selectedChurchId) return;
-    const { data } = await supabase.from('dbFuncoes').select('*').eq('igreja_id', selectedChurchId).order('nome');
-    setFuncoes(data || []);
-  };
+  const [nome, setNome] = useState(initialData?.nome ?? '');
+  const [itens, setItens] = useState<LiturgiaModeloItem[]>(() => initialData?.itens ?? (initialData ? [] : [
+    { id: uuidv4(), titulo: 'Hino inicial', tipo: 'musica', fixo: false },
+    { id: uuidv4(), titulo: 'Oração', tipo: 'responsabilidade', fixo: false },
+  ]));
+  const [equipa, setEquipa] = useState<Equipa>(() => new Map((initialData?.cargos ?? []).map(c => [c.funcao_id, c.quantidade || 1])));
+  const [mudou, setMudou] = useState(false);
+  const [aGuardar, setAGuardar] = useState(false);
+  const [dito, setDito] = useState('');
 
   useEffect(() => {
-    fetchFuncoes();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!selectedChurchId) return;
+    let ativo = true;
+    supabase.from('dbFuncoes').select('*').eq('igreja_id', selectedChurchId).order('nome').then(({ data }) => {
+      if (ativo) setFuncoes(data ?? []);
+    });
+    return () => { ativo = false; };
   }, [selectedChurchId]);
 
-  const [loading, setLoading] = useState(false);
-  const [nome, setNome] = useState(initialData?.nome || '');
-  const [itens, setItens] = useState<LiturgiaModeloItem[]>(
-    initialData?.itens || [
-      { id: uuidv4(), titulo: 'Hino Inicial', tipo: 'musica', fixo: false, instrucoes: '' },
-      { id: uuidv4(), titulo: 'Oração', tipo: 'responsabilidade', fixo: false, instrucoes: '' },
-    ]
-  );
+  const mudarItens = (novos: LiturgiaModeloItem[]) => { setItens(novos); setMudou(true); };
 
-  // New role dialog
-  const [newRoleDialogOpen, setNewRoleDialogOpen] = useState(false);
-  const [newRoleName, setNewRoleName] = useState('');
-  const [newRoleColor, setNewRoleColor] = useState('#6b7280');
-  const [newRoleExternal, setNewRoleExternal] = useState(false);
-  const [creatingRole, setCreatingRole] = useState(false);
-
-  // Required roles
-  const [cargos, setCargos] = useState<ModeloCargo[]>(initialData?.cargos || []);
-
-  const addCargo = (funcaoId: number, lista = funcoes) => {
-    if (cargos.some(c => c.funcao_id === funcaoId)) return;
-    setCargos(prev => [
-      ...prev,
-      {
-        id: Math.random(), // temp id for keying
-        modelo_id: initialData?.id || 0,
-        funcao_id: funcaoId,
-        quantidade: 1,
-        funcao: lista.find(f => f.id === funcaoId),
-      }
-    ]);
+  const mover = (i: number, passo: -1 | 1) => {
+    const novos = [...itens];
+    [novos[i], novos[i + passo]] = [novos[i + passo], novos[i]];
+    mudarItens(novos);
+    setDito(`${itens[i].titulo} passou para o lugar ${i + passo + 1} de ${itens.length}.`);
   };
 
-  const handleCreateRole = async () => {
-    if (!newRoleName.trim() || !selectedChurchId) return;
-    setCreatingRole(true);
-    const { data, error } = await supabase.from('dbFuncoes').insert([{
-      nome: newRoleName.trim(),
-      cor: newRoleColor,
-      permite_externo: newRoleExternal,
-      igreja_id: selectedChurchId
-    }]).select().single();
-    setCreatingRole(false);
-
-    if (error || !data) {
-      toast.error('Erro ao criar a função.');
-      return;
-    }
-    const lista = [...funcoes, data].sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
-    setFuncoes(lista);
-    addCargo(data.id, lista);
-    setNewRoleDialogOpen(false);
-    setNewRoleName('');
-    setNewRoleColor('#6b7280');
-    setNewRoleExternal(false);
-  };
-
-  const mudarQuantidade = (funcaoId: number, quantidade: number) => {
-    setCargos(prev => prev.map(c => c.funcao_id === funcaoId ? { ...c, quantidade: Math.min(20, Math.max(1, quantidade)) } : c));
-  };
-
-  const removeCargo = (funcaoId: number) => setCargos(prev => prev.filter(c => c.funcao_id !== funcaoId));
-
-  const addItem = () => {
+  const juntar = () => {
     const novo: LiturgiaModeloItem = { id: uuidv4(), titulo: '', tipo: 'musica', fixo: false, instrucoes: '', participantes: [] };
-    setItens(prev => [...prev, novo]);
-    setTimeout(() => {
-      const input = document.getElementById(`item-${novo.id}`);
-      input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      input?.focus();
-    }, 50);
+    mudarItens([...itens, novo]);
+    abrir(novo.id);
   };
 
-  const removeItem = (id: string) => setItens(prev => prev.filter(i => i.id !== id));
-
-  const updateItem = <K extends keyof LiturgiaModeloItem>(id: string, field: K, value: LiturgiaModeloItem[K]) => {
-    setItens(prev => prev.map(i => i.id === id ? { ...i, [field]: value } : i));
-  };
-
-  const guardarCargos = async (modeloId: number) => {
-    // Roles used by items ("quem tiver a função") must exist in the service's team too
-    const lugares = new Map(cargos.map(c => [c.funcao_id, c.quantidade || 1]));
+  const guardarEquipa = async (modeloId: number) => {
+    // Roles used by moments ("quem tiver a função") must exist in the service's team too
+    const lugares = new Map(equipa);
     for (const item of itens) {
       for (const s of item.participantes ?? []) if (s.funcao_id && !lugares.has(s.funcao_id)) lugares.set(s.funcao_id, 1);
     }
-
-    const { error: delError } = await supabase.from('dbModeloCargos').delete().eq('modelo_id', modeloId);
-    if (delError) throw delError;
-    if (lugares.size === 0) return;
-    const { error } = await supabase.from('dbModeloCargos').insert(
-      [...lugares].map(([funcao_id, quantidade]) => ({ modelo_id: modeloId, funcao_id, quantidade }))
-    );
+    const { error } = await supabase.from('dbModeloCargos').delete().eq('modelo_id', modeloId);
     if (error) throw error;
+    if (lugares.size === 0) return;
+    const { error: erro } = await supabase.from('dbModeloCargos')
+      .insert([...lugares].map(([funcao_id, quantidade]) => ({ modelo_id: modeloId, funcao_id, quantidade })));
+    if (erro) throw erro;
   };
 
-  const handleSave = async () => {
+  const guardar = async () => {
     if (!nome.trim()) {
-      toast.error('Dê um nome ao modelo.');
+      avisoErro('Falta o nome. Escreve como se chama o modelo.');
+      document.getElementById('nome')?.focus();
       return;
     }
-    if (!selectedChurchId) {
-      toast.error('Selecione uma igreja primeiro.');
-      return;
+    if (!selectedChurchId) return avisoErro('Falta escolher a igreja, em cima.');
+    const semNome = itens.find(i => !i.titulo.trim());
+    if (semNome) {
+      avisoErro('Há um momento sem nome. Escreve como se chama, ou tira-o.');
+      return abrir(semNome.id);
     }
-
-    setLoading(true);
+    setAGuardar(true);
     try {
-      const payload = { nome: nome.trim(), itens, igreja_id: selectedChurchId };
-
-      if (initialData?.id) {
-        const { error } = await supabase.from('dbLiturgiaModelos').update(payload).eq('id', initialData.id);
-        if (error) throw error;
-        await guardarCargos(initialData.id);
-      } else {
-        const { data: newModel, error } = await supabase.from('dbLiturgiaModelos').insert([payload]).select().single();
-        if (error) throw error;
-        await guardarCargos(newModel.id);
-      }
-
-      toast.success('Modelo guardado.');
-      router.push('/liturgia/modelos');
-      router.refresh();
-    } catch (err) {
-      console.error('Error saving model:', err);
-      toast.error('Erro ao guardar o modelo.');
-    } finally {
-      setLoading(false);
+      const limpos = itens.map(i => {
+        const hino = i.musica_fixa ? lerHino(i.musica_fixa) : null;
+        return { ...i, titulo: i.titulo.trim(), ...(hino && { musica_fixa: formatarHino(...hino) }) };
+      });
+      const dados = { nome: nome.trim(), itens: limpos, igreja_id: selectedChurchId };
+      const { data, error } = initialData?.id
+        ? await supabase.from('dbLiturgiaModelos').update(dados).eq('id', initialData.id).select('id').single()
+        : await supabase.from('dbLiturgiaModelos').insert([dados]).select('id').single();
+      if (error) throw error;
+      await guardarEquipa(data.id);
+      avisoFeito(`${nome.trim()}: guardado.`);
+      router.push(LISTA);
+    } catch (erro) {
+      console.error('Erro ao guardar o modelo:', erro);
+      avisoErro(mensagemErro(erro));
+      setAGuardar(false);
     }
   };
 
-  const funcoesDisponiveis = funcoes.filter(f => !cargos.some(c => c.funcao_id === f.id));
+  const aoVoltar = async (e: React.MouseEvent) => {
+    if (!mudou) return;
+    e.preventDefault();
+    if (await confirmar({
+      titulo: 'Sair sem guardar?',
+      descricao: 'O que mudaste neste modelo ainda não foi guardado.',
+      confirmar: 'Sair sem guardar',
+      cancelar: 'Ficar aqui',
+    })) router.push(LISTA);
+  };
 
-  return (
-    <div className="space-y-8 max-w-4xl mx-auto pb-20">
-      <div className="space-y-4">
+  const apagar = async () => {
+    if (!initialData || !await confirmar({
+      titulo: `Apagar o modelo “${initialData.nome}”?`,
+      descricao: 'Os cultos já criados com este modelo ficam como estão.',
+      confirmar: 'Apagar',
+      destrutivo: true,
+    })) return;
+    try {
+      // Services remember the model they came from: let go of it first, or the foreign key stops the delete.
+      for (const pedido of [
+        supabase.from('dbEventos').update({ modelo_id: null }).eq('modelo_id', initialData.id),
+        supabase.from('dbModeloCargos').delete().eq('modelo_id', initialData.id),
+        supabase.from('dbLiturgiaModelos').delete().eq('id', initialData.id),
+      ]) {
+        const { error } = await pedido;
+        if (error) throw error;
+      }
+      avisoFeito(`${initialData.nome} foi apagado.`);
+      router.push(LISTA);
+    } catch (erro) {
+      console.error('Erro ao apagar o modelo:', erro);
+      avisoErro(mensagemErro(erro));
+    }
+  };
 
-        {/* --- MODEL NAME --- */}
-        <div className="space-y-2">
-          <Label htmlFor="model-name" className="text-sm font-semibold">Nome do modelo</Label>
-          <Input
-            id="model-name"
-            value={nome}
-            onChange={(e) => setNome(e.target.value)}
-            placeholder="Ex: Culto de Sábado de Manhã"
-            className="text-lg"
-          />
+  const aberto = itens.find(i => i.id === ver);
+  if (aberto || ver === 'equipa') {
+    return (
+      <div className={`${PAGINA} space-y-5`}>
+        <div className="space-y-1">
+          <Fechar onClick={fechar}>Voltar ao modelo</Fechar>
+          <h1 ref={titulo} tabIndex={-1} className="text-3xl font-bold break-words outline-none">{aberto ? aberto.titulo || 'Momento novo' : 'Quem ajuda'}</h1>
+          <p className="text-muted-foreground">{nome || 'Modelo novo'}</p>
         </div>
-
-        {/* --- REQUIRED ROLES SECTION --- */}
-        <Card className="border-dashed border-2 bg-muted/20">
-          <CardHeader className="pb-3">
-            <div className="flex flex-wrap gap-2 justify-between items-center">
-              <CardTitle className="text-lg">Equipa necessária</CardTitle>
-              <div className="flex gap-2">
-                <Select value="" onValueChange={(v) => addCargo(parseInt(v))}>
-                  <SelectTrigger className="w-[180px] h-8 text-xs">
-                    <SelectValue placeholder="+ Adicionar cargo" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {funcoesDisponiveis.length === 0 && (
-                      <div className="px-2 py-1.5 text-xs text-muted-foreground">Sem funções por adicionar</div>
-                    )}
-                    {funcoesDisponiveis.map(f => (
-                      <SelectItem key={f.id} value={f.id.toString()}>
-                        <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 rounded-full" style={{ background: f.cor }}></div>
-                          {f.nome}
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setNewRoleDialogOpen(true)}>
-                  <Plus className="w-3 h-3 mr-1" /> Nova função
-                </Button>
-              </div>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Funções fixas deste modelo (ex: Pregador, Diácono, Som). São pedidas ao agendar o culto.
-            </p>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {cargos.length === 0 && (
-              <div className="col-span-full text-center py-4 text-sm text-muted-foreground italic">
-                Nenhum cargo definido. Adicione acima.
-              </div>
-            )}
-            {cargos.map((cargo) => {
-              const func = funcoes.find(f => f.id === cargo.funcao_id) || cargo.funcao;
-              return (
-                <div key={cargo.funcao_id} className="flex flex-wrap items-center justify-between gap-2 p-2 rounded border bg-background text-sm">
-                  <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 rounded-full border shadow-sm" style={{ backgroundColor: func?.cor || 'gray' }} />
-                    <span className="font-medium">{func?.nome || 'Cargo desconhecido'}</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Button size="icon" variant="outline" className="h-8 w-8" disabled={cargo.quantidade <= 1}
-                      aria-label={`Menos uma pessoa em ${func?.nome}`} onClick={() => mudarQuantidade(cargo.funcao_id, cargo.quantidade - 1)}>
-                      <Minus className="w-3 h-3" />
-                    </Button>
-                    <span className="min-w-16 text-center">{cargo.quantidade} {cargo.quantidade > 1 ? 'pessoas' : 'pessoa'}</span>
-                    <Button size="icon" variant="outline" className="h-8 w-8"
-                      aria-label={`Mais uma pessoa em ${func?.nome}`} onClick={() => mudarQuantidade(cargo.funcao_id, cargo.quantidade + 1)}>
-                      <Plus className="w-3 h-3" />
-                    </Button>
-                    <Button size="icon" variant="ghost" className="h-8 w-8 ml-2 text-muted-foreground hover:text-destructive"
-                      aria-label={`Tirar ${func?.nome} do modelo`} onClick={() => removeCargo(cargo.funcao_id)}>
-                      <Trash2 className="w-3 h-3" />
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
-
-        <div className="flex justify-between items-center sticky top-14 z-10 bg-background/95 backdrop-blur py-4 border-b">
-          <div>
-            <h3 className="text-xl font-semibold">Ordem do culto</h3>
-            <p className="text-xs text-muted-foreground">Arraste pela pega para mudar a ordem.</p>
-          </div>
-          <Button onClick={addItem} variant="outline" className="shadow-sm">
-            <Plus className="mr-2 h-4 w-4" /> Adicionar item
-          </Button>
-        </div>
-
-        <SortableList
-          items={itens}
-          getId={(i) => i.id}
-          onReorder={setItens}
-          className="space-y-4"
-          renderItem={(item, index, handle) => (
-            <Card className={cn(
-              "relative group transition-colors",
-              item.tipo === 'seccao' ? "bg-muted/50 border-primary/50 border-l-4" : "hover:border-primary/50"
-            )}>
-              <CardContent className="p-4 flex gap-3 items-start">
-
-                <div className="flex flex-col items-center gap-1 pt-6">
-                  <DragHandle handle={handle} />
-                  <div className="text-xs font-bold text-muted-foreground">{index + 1}</div>
-                </div>
-
-                <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label className="text-xs text-muted-foreground">Título do momento</Label>
-                    <Input
-                      id={`item-${item.id}`}
-                      value={item.titulo}
-                      onChange={(e) => updateItem(item.id, 'titulo', e.target.value)}
-                      placeholder="Ex: Hino Inicial"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs text-muted-foreground">Tipo de atividade</Label>
-                    <Select value={item.tipo} onValueChange={(val) => updateItem(item.id, 'tipo', val as TipoItem)}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione o tipo" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="musica">Hino / música</SelectItem>
-                        <SelectItem value="responsabilidade">Participação</SelectItem>
-                        <SelectItem value="fixo">Informativo</SelectItem>
-                        <SelectItem value="seccao">— Nova secção (cabeçalho) —</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  {item.tipo !== 'seccao' && (
-                    <div className="md:col-span-2 space-y-2">
-                      <Label className="text-xs text-green-600 font-bold">Pessoas previstas</Label>
-                      <SlotsEditor
-                        slots={slotsDoModelo(item)}
-                        onChange={(s) => updateItem(item.id, 'participantes', s)}
-                        funcoes={funcoes}
-                      />
-                      <p className="text-[10px] text-muted-foreground">
-                        Ligar a uma função (ex: Pregador) preenche o nome automaticamente em cada culto e acompanha as substituições.
-                      </p>
-                    </div>
-                  )}
-
-                  {item.tipo !== 'seccao' && (
-                    <div className="md:col-span-2 space-y-2">
-                      <Label className="text-xs text-blue-500 font-bold">Música padrão (opcional)</Label>
-                      <CampoMusica
-                        value={item.musica_fixa || ''}
-                        onChange={(v) => updateItem(item.id, 'musica_fixa', v)}
-                        placeholder="Ex: 595 ou Doxologia (se for sempre a mesma)"
-                        className="bg-blue-50/50 border-blue-200"
-                      />
-                      <p className="text-[10px] text-muted-foreground">Se preenchido, este hino aparece automaticamente em todos os novos cultos.</p>
-                    </div>
-                  )}
-
-                  {item.tipo !== 'seccao' && (
-                    <div className="md:col-span-2 space-y-2">
-                      <Label className="text-xs text-muted-foreground">Instruções ou detalhes padrão (opcional)</Label>
-                      <Input
-                        value={item.instrucoes || ''}
-                        onChange={(e) => updateItem(item.id, 'instrucoes', e.target.value)}
-                        placeholder="Ex: Ancião ouve a oração de joelhos..."
-                        className="text-sm text-muted-foreground"
-                      />
-                    </div>
-                  )}
-
-                  {item.tipo !== 'seccao' && (
-                    <div className="md:col-span-2 grid grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <Label className="text-xs text-muted-foreground">
-                          Duração (minutos)
-                          {item.hora_fim_fixa && <span className="ml-1 text-destructive">(desativado)</span>}
-                        </Label>
-                        <Input
-                          type="number"
-                          min="0"
-                          value={item.duracao ?? ''}
-                          disabled={!!item.hora_fim_fixa}
-                          onChange={(e) => updateItem(item.id, 'duracao', e.target.value ? parseInt(e.target.value) : null)}
-                          placeholder="Ex: 10"
-                          className={item.hora_fim_fixa ? "opacity-40 cursor-not-allowed" : ""}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-xs text-muted-foreground">
-                          Hora de fim fixa
-                          {item.duracao && <span className="ml-1 text-destructive">(desativado)</span>}
-                        </Label>
-                        <Input
-                          type="time"
-                          value={item.hora_fim_fixa || ''}
-                          disabled={!!item.duracao}
-                          onChange={(e) => updateItem(item.id, 'hora_fim_fixa', e.target.value || null)}
-                          className={item.duracao ? "opacity-40 cursor-not-allowed" : ""}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 mt-5" title="Remover item" onClick={() => removeItem(item.id)}>
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-        />
-
-        {itens.length === 0 && (
-          <div className="text-center py-10 border-2 border-dashed rounded-lg text-muted-foreground">
-            A lista está vazia. Adicione itens para começar.
+        {aberto ? (
+          <MomentoDoModelo key={aberto.id} item={aberto} funcoes={funcoes} onMudar={campos => mudarItens(itens.map(i => (i.id === aberto.id ? { ...i, ...campos } : i)))} />
+        ) : (
+          <EquipaDoModelo equipa={equipa} funcoes={funcoes} igrejaId={selectedChurchId}
+            onMudar={e => { setEquipa(e); setMudou(true); }} onCriada={f => setFuncoes(l => [...l, f].sort((a, b) => a.nome.localeCompare(b.nome, 'pt')))} />
+        )}
+        <Button className={PRINCIPAL} onClick={fechar}>Pronto</Button>
+        <p className="text-muted-foreground">Fica guardado quando carregares em “Guardar o modelo”, no ecrã anterior.</p>
+        {aberto && (
+          <div className="mt-12 border-t pt-6">
+            <Button variant="outline" className={cn(BOTAO, 'border-destructive text-destructive hover:text-destructive')}
+              onClick={() => {
+                const antes = itens;
+                mudarItens(itens.filter(i => i.id !== aberto.id));
+                fechar();
+                avisoFeito(`${aberto.titulo || 'O momento'} saiu do modelo.`, () => setItens(antes));
+              }}>
+              Tirar do modelo
+            </Button>
           </div>
         )}
       </div>
+    );
+  }
 
-      {/* NEW ROLE DIALOG */}
-      <Dialog open={newRoleDialogOpen} onOpenChange={setNewRoleDialogOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Criar nova função</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label>Nome da função</Label>
-              <Input value={newRoleName} onChange={e => setNewRoleName(e.target.value)} placeholder="Ex: Sonoplastia" autoFocus />
-            </div>
-            <div className="space-y-2">
-              <Label>Cor de identificação</Label>
-              <ColorPicker value={newRoleColor} onChange={setNewRoleColor} />
-            </div>
-            <div className="flex items-center gap-2">
-              <Switch id="ext" checked={newRoleExternal} onCheckedChange={setNewRoleExternal} />
-              <Label htmlFor="ext" className="font-normal cursor-pointer">Permitir pessoas externas</Label>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setNewRoleDialogOpen(false)}>Cancelar</Button>
-            <Button onClick={handleCreateRole} disabled={creatingRole || !newRoleName.trim()}>
-              {creatingRole ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Criar e adicionar'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+  const ajudam = [...equipa].map(([id, n]) => {
+    const f = funcoes.find(x => x.id === id)?.nome;
+    return f && (n > 1 ? `${f} (${n} pessoas)` : f);
+  }).filter(Boolean).join(', ');
 
-      <div className="sticky bottom-0 bg-background/95 backdrop-blur py-4 border-t flex justify-end gap-4">
-        <Button variant="outline" onClick={() => router.back()}>Cancelar</Button>
-        <Button onClick={handleSave} disabled={loading} size="lg">
-          {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-          Guardar modelo
-        </Button>
+  return (
+    <div className={`${PAGINA} space-y-6`}>
+      <div className="space-y-1">
+        <Voltar href={LISTA} onClick={aoVoltar}>Voltar aos modelos</Voltar>
+        <h1 ref={titulo} tabIndex={-1} className="text-3xl font-bold break-words outline-none">{initialData ? 'Mudar o modelo' : 'Modelo novo'}</h1>
       </div>
+
+      <Pergunta id="nome" titulo="Como se chama?">
+        <Input id="nome" value={nome} autoComplete="off" onChange={e => { setNome(e.target.value); setMudou(true); }} placeholder="Por exemplo: Culto de sábado" className={CAMPO} />
+      </Pergunta>
+
+      <div className="border-y">
+        <LinhaMudar titulo="Quem ajuda" onClick={() => abrir('equipa')}>{ajudam || 'Ainda ninguém'}</LinhaMudar>
+      </div>
+
+      <section className="space-y-3" aria-labelledby="ordem">
+        <h2 id="ordem" className="text-2xl font-bold">Ordem do culto</h2>
+        <p role="status" className="sr-only">{dito}</p>
+        {itens.length === 0 ? <p>Ainda não há momentos. Começa por juntar o primeiro.</p> : (
+          <ol className="divide-y border-y">
+            {itens.map((item, i) => {
+              const como = item.titulo || 'Sem nome';
+              return (
+                <li key={item.id} className={cn('flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3', item.tipo === 'seccao' && 'bg-secondary px-3')}>
+                  <button type="button" onClick={() => abrir(item.id)}
+                    className="min-h-12 min-w-0 flex-1 basis-40 cursor-pointer rounded-md text-left break-words outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60">
+                    <b className="block text-xl text-primary">{como}</b>
+                    <span className="block text-muted-foreground">{item.musica_fixa || TIPOS.find(t => t.valor === item.tipo)?.nome}</span>
+                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" className={BOTAO} disabled={i === 0} aria-label={`Subir ${como}`} onClick={() => mover(i, -1)}>Subir</Button>
+                    <Button variant="outline" className={BOTAO} disabled={i === itens.length - 1} aria-label={`Descer ${como}`} onClick={() => mover(i, 1)}>Descer</Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        <Button variant="outline" className={cn(BOTAO, 'w-full')} onClick={juntar}>Juntar um momento</Button>
+      </section>
+
+      <Button className={PRINCIPAL} disabled={aGuardar} onClick={guardar}>{aGuardar ? 'A guardar…' : 'Guardar o modelo'}</Button>
+
+      {initialData && (
+        <div className="mt-12 border-t pt-6">
+          <Button variant="outline" className={cn(BOTAO, 'border-destructive text-destructive hover:text-destructive')} onClick={apagar}>Apagar este modelo</Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,262 +1,192 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { toast } from 'sonner';
-import { Pencil, Trash2, Plus, Loader2 } from 'lucide-react';
+import { FormEvent, Suspense, useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { Funcao } from '@/types/database';
 import { faltaMigracao } from '@/lib/acoes';
 import { ordenarFuncoes } from '@/lib/escala-geral';
+import { cn } from '@/lib/utils';
 import { useChurch } from '@/components/church-provider';
 import { useConfirmar } from '@/components/confirm-provider';
 import { ColorPicker } from '@/components/color-picker';
+import { avisoErro, avisoFeito, BOTAO, CAMPO, mensagemErro } from '@/components/escala/estilo';
+import { Caixa, Fechar, LinhaMudar, MaisOpcoes, PAGINA, Pergunta, PRINCIPAL, Voltar } from '@/components/simples/pecas';
+import { useVista } from '@/components/simples/vista';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Switch } from '@/components/ui/switch';
 
-export default function FunctionsPage() {
-  const { selectedChurchId } = useChurch();
+/** Name, whether it is in the schedule and how many people. The rest is under "Mais opções". */
+function FormFuncao({ funcao, igrejaId, ordemNova, onGuardado, onApagada }: {
+  funcao: Funcao | null;
+  igrejaId: number;
+  ordemNova: number;
+  onGuardado: () => void;
+  onApagada: () => void;
+}) {
   const confirmar = useConfirmar();
-  const [funcoes, setFuncoes] = useState<Funcao[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [open, setOpen] = useState(false);
+  const [nome, setNome] = useState(funcao?.nome ?? '');
+  const [descricao, setDescricao] = useState(funcao?.descricao ?? '');
+  const [cor, setCor] = useState(funcao?.cor || '#6b7280');
+  const [permiteExterno, setPermiteExterno] = useState(funcao?.permite_externo ?? false);
+  const [naEscala, setNaEscala] = useState(funcao?.na_escala ?? true);
+  const [ordem, setOrdem] = useState(String(funcao?.ordem ?? ordemNova));
+  const [minimo, setMinimo] = useState(String(funcao?.minimo ?? 1));
+  const [nomeMensagem, setNomeMensagem] = useState(funcao?.nome_mensagem ?? '');
+  const [aGuardar, setAGuardar] = useState(false);
 
-  // Form state
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [nome, setNome] = useState('');
-  const [descricao, setDescricao] = useState('');
-  const [cor, setCor] = useState('#6b7280');
-  const [permiteExterno, setPermiteExterno] = useState(false);
-  const [naEscala, setNaEscala] = useState(true);
-  const [ordem, setOrdem] = useState('0');
-  const [minimo, setMinimo] = useState('1');
-  const [nomeMensagem, setNomeMensagem] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  const fetchFuncoes = async () => {
-    if (!selectedChurchId) return;
-    setLoading(true);
-    const { data, error } = await supabase
-      .from('dbFuncoes')
-      .select('*')
-      .eq('igreja_id', selectedChurchId)
-      .order('nome');
-
-    if (error) toast.error('Erro ao carregar as funções.');
-    else setFuncoes(ordenarFuncoes(data || []));
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    fetchFuncoes();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedChurchId]);
-
-  const handleOpen = (funcao?: Funcao) => {
-    setEditingId(funcao?.id ?? null);
-    setNome(funcao?.nome ?? '');
-    setDescricao(funcao?.descricao ?? '');
-    setCor(funcao?.cor || '#6b7280');
-    setPermiteExterno(funcao?.permite_externo ?? false);
-    setNaEscala(funcao?.na_escala ?? true);
-    setOrdem(String(funcao?.ordem ?? Math.max(0, ...funcoes.map(f => f.ordem ?? 0)) + 1));
-    setMinimo(String(funcao?.minimo ?? 1));
-    setNomeMensagem(funcao?.nome_mensagem ?? '');
-    setOpen(true);
-  };
-
-  const handleSave = async () => {
-    if (!nome.trim() || !selectedChurchId) return;
-
-    setSaving(true);
-    const payload = {
-      nome: nome.trim(),
-      descricao,
-      cor,
-      permite_externo: permiteExterno,
-      igreja_id: selectedChurchId
-    };
-
+  const guardar = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!nome.trim()) return avisoErro('Falta o nome. Escreve como se chama a função.');
+    setAGuardar(true);
+    const base = { nome: nome.trim(), descricao, cor, permite_externo: permiteExterno, igreja_id: igrejaId };
     const escala = {
       na_escala: naEscala,
       ordem: parseInt(ordem) || 0,
       minimo: Math.min(20, Math.max(1, parseInt(minimo) || 1)),
       nome_mensagem: nomeMensagem.trim() || null,
     };
-    const gravar = (dados: Partial<Funcao>) => editingId
-      ? supabase.from('dbFuncoes').update(dados).eq('id', editingId)
+    const gravar = (dados: Partial<Funcao>) => funcao
+      ? supabase.from('dbFuncoes').update(dados).eq('id', funcao.id)
       : supabase.from('dbFuncoes').insert([dados]);
 
-    let { error } = await gravar({ ...payload, ...escala });
+    let { error } = await gravar({ ...base, ...escala });
     // Before the general schedule migration those columns don't exist
-    if (faltaMigracao(error)) ({ error } = await gravar(payload));
-
-    setSaving(false);
-
+    if (faltaMigracao(error)) ({ error } = await gravar(base));
+    setAGuardar(false);
     if (error) {
-      console.error('Error saving function:', error);
-      toast.error('Erro ao guardar a função.');
-    } else {
-      toast.success('Função guardada.');
-      setOpen(false);
-      fetchFuncoes();
+      console.error('Erro ao guardar a função:', error);
+      return avisoErro(mensagemErro(error));
     }
+    avisoFeito(`${nome.trim()}: guardado.`);
+    onGuardado();
   };
 
-  const handleDelete = async (funcao: Funcao) => {
-    const ok = await confirmar({
-      titulo: `Apagar a função "${funcao.nome}"?`,
-      descricao: 'Não é possível apagar funções que estejam a ser usadas em modelos ou escalas.',
+  const apagar = async () => {
+    if (!funcao || !await confirmar({
+      titulo: `Apagar a função “${funcao.nome}”?`,
+      descricao: 'Só se pode apagar uma função que não esteja em nenhum culto nem modelo.',
       confirmar: 'Apagar',
       destrutivo: true,
-    });
-    if (!ok) return;
-
+    })) return;
     const { error } = await supabase.from('dbFuncoes').delete().eq('id', funcao.id);
     if (error) {
-      console.error('Error deleting function:', error);
-      toast.error('Não foi possível apagar. Verifique se não está a ser usada em alguma escala ou modelo.');
-    } else {
-      fetchFuncoes();
+      console.error('Erro ao apagar a função:', error);
+      return avisoErro(error.code === '23503' ? 'Não se pode apagar: esta função está num culto ou num modelo.' : mensagemErro(error));
     }
+    avisoFeito(`${funcao.nome} foi apagada.`);
+    onApagada();
   };
 
   return (
-    <div className="container mx-auto py-10 px-4 space-y-8">
-      <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Funções e cargos</h1>
-          <p className="text-muted-foreground">Funções disponíveis para as escalas (ex: Pregador, Diácono, Som).</p>
+    <>
+      <form onSubmit={guardar} className="space-y-5">
+        <Pergunta id="nome" titulo="Como se chama?">
+          <Input id="nome" value={nome} autoComplete="off" onChange={e => setNome(e.target.value)} placeholder="Por exemplo: Pregador" className={CAMPO} />
+        </Pergunta>
+        <Caixa ligada={naEscala} onMudar={setNaEscala} titulo="Aparece na Escala" texto="Na página Escala e nas mensagens por WhatsApp." />
+        {naEscala && (
+          <Pergunta id="minimo" titulo="Quantas pessoas em cada culto?">
+            <Input id="minimo" type="number" inputMode="numeric" min={1} max={20} value={minimo} onChange={e => setMinimo(e.target.value)} className={CAMPO} />
+          </Pergunta>
+        )}
+        <MaisOpcoes texto="Descrição, cor, convidados e nome nas mensagens">
+          <Caixa ligada={permiteExterno} onMudar={setPermiteExterno} titulo="Pode ser alguém de fora" texto="Deixa escrever o nome de quem não está na lista de membros." />
+          {naEscala && (
+            <>
+              <Pergunta id="nome-mensagem" titulo="Nome nas mensagens" ajuda="Se ficar vazio, usa o nome da função.">
+                <Input id="nome-mensagem" aria-describedby="nome-mensagem-ajuda" maxLength={60} value={nomeMensagem} onChange={e => setNomeMensagem(e.target.value)} placeholder={nome || 'Por exemplo: Diaconato'} className={CAMPO} />
+              </Pergunta>
+              <Pergunta id="ordem" titulo="Lugar na Escala" ajuda="O número mais baixo aparece primeiro.">
+                <Input id="ordem" aria-describedby="ordem-ajuda" type="number" inputMode="numeric" value={ordem} onChange={e => setOrdem(e.target.value)} className={CAMPO} />
+              </Pergunta>
+            </>
+          )}
+          <Pergunta id="descricao" titulo="Descrição">
+            <Input id="descricao" value={descricao} onChange={e => setDescricao(e.target.value)} placeholder="Por exemplo: Responsável pela mensagem" className={CAMPO} />
+          </Pergunta>
+          <ColorPicker titulo="Cor" value={cor} onChange={setCor} />
+        </MaisOpcoes>
+        <Button type="submit" className={PRINCIPAL} disabled={aGuardar}>{aGuardar ? 'A guardar…' : 'Guardar'}</Button>
+      </form>
+      {funcao && (
+        <div className="mt-12 border-t pt-6">
+          <Button variant="outline" className={cn(BOTAO, 'border-destructive text-destructive hover:text-destructive')} onClick={apagar}>Apagar esta função</Button>
         </div>
-        <Button onClick={() => handleOpen()}>
-          <Plus className="mr-2 h-4 w-4" /> Nova função
-        </Button>
-      </div>
+      )}
+    </>
+  );
+}
 
-      <div className="border rounded-md">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Nome</TableHead>
-              <TableHead className="hidden sm:table-cell">Descrição</TableHead>
-              <TableHead>Cor</TableHead>
-              <TableHead>Externos?</TableHead>
-              <TableHead>Na escala geral</TableHead>
-              <TableHead className="text-right">Ações</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
-              <TableRow>
-                <TableCell colSpan={6} className="text-center py-10">
-                  <Loader2 className="h-6 w-6 animate-spin mx-auto" />
-                </TableCell>
-              </TableRow>
-            ) : funcoes.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} className="text-center py-10 text-muted-foreground">
-                  Nenhuma função registada.
-                </TableCell>
-              </TableRow>
-            ) : (
-              funcoes.map((funcao) => (
-                <TableRow key={funcao.id}>
-                  <TableCell className="font-medium">{funcao.nome}</TableCell>
-                  <TableCell className="hidden sm:table-cell">{funcao.descricao}</TableCell>
-                  <TableCell>
-                    <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: funcao.cor }} title={funcao.cor}></div>
-                  </TableCell>
-                  <TableCell>
-                    {funcao.permite_externo ? (
-                      <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">Sim</span>
-                    ) : (
-                      <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">Não</span>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {funcao.na_escala === false ? 'Não' : funcao.na_escala ? `${funcao.minimo} por culto` : '—'}
-                  </TableCell>
-                  <TableCell className="text-right whitespace-nowrap">
-                    <Button variant="ghost" size="icon" onClick={() => handleOpen(funcao)} title="Editar">
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    <Button variant="ghost" size="icon" className="text-destructive" onClick={() => handleDelete(funcao)} title="Apagar">
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
+function Funcoes() {
+  const { selectedChurchId } = useChurch();
+  const { ver, abrir, fechar, titulo } = useVista();
+  const [dados, setDados] = useState<{ igrejaId: number; funcoes: Funcao[]; erro: boolean } | null>(null);
+  const [versao, setVersao] = useState(0);
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{editingId ? 'Editar função' : 'Nova função'}</DialogTitle>
-            <DialogDescription>Detalhes da função para usar nas escalas.</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label htmlFor="nome">Nome</Label>
-              <Input id="nome" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex: Pregador" />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="descricao">Descrição (opcional)</Label>
-              <Input id="descricao" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex: Responsável pela mensagem" />
-            </div>
-            <div className="grid gap-2">
-              <Label>Cor</Label>
-              <ColorPicker value={cor} onChange={setCor} />
-            </div>
-            <div className="flex items-center space-x-2">
-              <Switch id="permite-externo" checked={permiteExterno} onCheckedChange={setPermiteExterno} />
-              <div className="grid gap-1.5 leading-none">
-                <Label htmlFor="permite-externo">Permitir pessoas externas?</Label>
-                <p className="text-sm text-muted-foreground">
-                  Se ativado, pode escrever o nome de alguém que não é membro registado.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center space-x-2 border-t pt-4">
-              <Switch id="na-escala" checked={naEscala} onCheckedChange={setNaEscala} />
-              <div className="grid gap-1.5 leading-none">
-                <Label htmlFor="na-escala">Aparece na escala geral?</Label>
-                <p className="text-sm text-muted-foreground">Na página Escala e nos avisos por WhatsApp.</p>
-              </div>
-            </div>
-            {naEscala && (
-              <>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label htmlFor="minimo">Pessoas por culto</Label>
-                    <Input id="minimo" type="number" min={1} max={20} value={minimo} onChange={(e) => setMinimo(e.target.value)} />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="ordem">Ordem na escala</Label>
-                    <Input id="ordem" type="number" value={ordem} onChange={(e) => setOrdem(e.target.value)} />
-                  </div>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="nome-mensagem">Nome nas mensagens (opcional)</Label>
-                  <Input id="nome-mensagem" maxLength={60} value={nomeMensagem} onChange={(e) => setNomeMensagem(e.target.value)} placeholder={nome || 'Ex: Diaconato'} />
-                </div>
-              </>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-            <Button onClick={handleSave} disabled={saving || !nome.trim()}>
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Guardar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+  useEffect(() => {
+    if (!selectedChurchId) return;
+    let ativo = true;
+    supabase.from('dbFuncoes').select('*').eq('igreja_id', selectedChurchId).order('nome').then(({ data, error }) => {
+      if (!ativo) return;
+      if (error) console.error('Erro ao carregar as funções:', error);
+      setDados({ igrejaId: selectedChurchId, funcoes: ordenarFuncoes(data ?? []), erro: !!error });
+    });
+    return () => { ativo = false; };
+  }, [selectedChurchId, versao]);
+
+  const atuais = dados?.igrejaId === selectedChurchId ? dados : null;
+  const aberta = atuais?.funcoes.find(f => String(f.id) === ver) ?? null;
+  const acabar = () => {
+    fechar();
+    setVersao(v => v + 1);
+  };
+
+  if (atuais && selectedChurchId && (aberta || ver === 'nova')) {
+    return (
+      <div className={`${PAGINA} space-y-5`}>
+        <div className="space-y-1">
+          <Fechar onClick={fechar}>Voltar às funções</Fechar>
+          <h1 ref={titulo} tabIndex={-1} className="text-3xl font-bold break-words outline-none">{aberta?.nome ?? 'Função nova'}</h1>
+        </div>
+        <FormFuncao key={ver} funcao={aberta} igrejaId={selectedChurchId} onGuardado={acabar} onApagada={acabar}
+          ordemNova={Math.max(0, ...atuais.funcoes.map(f => f.ordem ?? 0)) + 1} />
+      </div>
+    );
+  }
+
+  return (
+    <div className={`${PAGINA} space-y-6`}>
+      <div className="space-y-1">
+        <Voltar href="/definicoes">Voltar às definições</Voltar>
+        <h1 ref={titulo} tabIndex={-1} className="text-3xl font-bold outline-none">Funções</h1>
+        <p className="text-muted-foreground">O que as pessoas fazem no culto: pregador, diáconos, som e outras.</p>
+      </div>
+      <Button className={PRINCIPAL} onClick={() => abrir('nova')}>Criar uma função</Button>
+      {!atuais ? (
+        <div className="flex justify-center py-10"><Loader2 className="size-8 animate-spin text-muted-foreground" aria-label="A carregar" /></div>
+      ) : atuais.erro ? (
+        <div className="space-y-4 text-center">
+          <p>Não foi possível carregar as funções. Verifica a ligação à internet.</p>
+          <Button className={BOTAO} onClick={() => setVersao(v => v + 1)}>Tentar outra vez</Button>
+        </div>
+      ) : atuais.funcoes.length === 0 ? (
+        <p>Ainda não há funções. Começa por criar uma.</p>
+      ) : (
+        <ul className="divide-y border-y">
+          {atuais.funcoes.map(f => (
+            <li key={f.id}>
+              <LinhaMudar titulo={f.nome} onClick={() => abrir(f.id)}>
+                {[f.na_escala === false ? 'Não aparece na Escala' : f.na_escala ? `${f.minimo} por culto` : '', f.permite_externo ? 'pode ser alguém de fora' : ''].filter(Boolean).join(', ')}
+              </LinhaMudar>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
+}
+
+export default function FuncoesPage() {
+  return <Suspense><Funcoes /></Suspense>;
 }
