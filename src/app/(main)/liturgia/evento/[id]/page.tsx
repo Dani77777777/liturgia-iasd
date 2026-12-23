@@ -218,6 +218,7 @@ function DuranteOCulto() {
                 <p className="text-muted-foreground">{estado === 'por-comecar' ? 'Começa com' : 'A seguir'}</p>
                 <h2 className="text-[1.625rem] leading-tight font-bold wrap-anywhere">{seguinte.titulo}</h2>
                 <p className="text-xl wrap-anywhere">{detalhe(seguinte, cargos)}</p>
+                {seguinte.observacoes && <p className="pt-1 whitespace-pre-line wrap-anywhere text-muted-foreground">{seguinte.observacoes}</p>}
               </section>
             ) : estado === 'a-decorrer' && <p className="text-xl">Este é o último momento.</p>}
             {(estado === 'a-decorrer' || estado === 'por-comecar') && <FimDoCulto escala={escala} evento={evento} />}

@@ -25,6 +25,7 @@ export function ListaMomentos({ escala, cargos, onIr }: { escala: EscalaItem[]; 
             <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
               <span className={cn('block', !feito && 'font-bold')}>{item.titulo}</span>
               {quem && <span className={cn('block text-base', agora ? '' : 'text-muted-foreground')}>{quem}</span>}
+              {item.observacoes && <span className={cn('block text-base whitespace-pre-line', agora ? '' : 'text-muted-foreground')}>Nota: {item.observacoes}</span>}
             </span>
             {agora ? <b>Agora</b> : feito && <b className="text-muted-foreground">Feito{item.hora_inicio && <span className="font-normal">, às {horaCurta(item.hora_inicio)}</span>}</b>}
           </>
