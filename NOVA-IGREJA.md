@@ -7,7 +7,7 @@ Guia para pôr a plataforma a funcionar noutra igreja (ou num grupo de igrejas v
 - O Supabase original fica **só com Abrantes**. Não se acrescentam lá mais igrejas, para não passar os limites do plano gratuito.
 - Cada nova igreja (ou grupo de igrejas) tem **o seu próprio Supabase** e **o seu próprio site** na Vercel. O código é o mesmo: todos os sites são publicados a partir do mesmo repositório do GitHub, por isso uma correção chega a todas as igrejas de uma vez.
 - A **app (Windows ou Mac) é a mesma** para todas as igrejas (os mesmos instaladores e atualizações). Em cada computador escreve-se uma vez o endereço do site da igreja, em Definições.
-- Os membros são acrescentados no próprio site, na página **Membros**. No site original isso só fica ligado depois de fechar a escrita (ver Segurança).
+- Os membros são acrescentados no próprio site, na página **Membros**, incluindo o pastor.
 
 ```
 Original:   liturgia-iasd.vercel.app      →  Supabase original  (Abrantes)
@@ -71,20 +71,17 @@ No Supabase: **Project Settings** › **API Keys** (ou o botão **Connect** no t
 1. [vercel.com/new](https://vercel.com/new) › **Import Git Repository** › escolher o repositório `liturgia-iasd` (o mesmo do site original).
 2. **Project Name:** `liturgia-<igreja>`. O endereço fica `https://liturgia-<igreja>.vercel.app`.
 3. **Framework Preset:** Next.js (é detetado sozinho). Não é preciso mudar nada nos comandos.
-4. **Environment Variables** (as três):
+4. **Environment Variables** (as duas):
 
    | Nome | Valor |
    |---|---|
    | `NEXT_PUBLIC_SUPABASE_URL` | o *Project URL* do passo 4 |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | a chave pública do passo 4 |
-   | `NEXT_PUBLIC_EDITAR_MEMBROS` | `true` |
 
 5. **Deploy**. Ao fim de 1–2 minutos o site está no ar.
 6. Confirmar que `https://liturgia-<igreja>.vercel.app/api/ligacao` mostra `"app":"liturgia-iasd"` e o URL do Supabase **novo**. Se aparecer o URL do Supabase original, as variáveis estão erradas.
 
 > [!NOTE]
-> `NEXT_PUBLIC_EDITAR_MEMBROS=true` liga a gestão de membros (acrescentar, mudar o nome, apagar) na página Membros. No site original só se põe depois de executar `20261227_fechar_membros.sql`, quando a Comissão de Nomeações já não for usada.
->
 > Se mudar uma variável depois do primeiro deploy, é preciso ir a **Deployments** › último › **Redeploy** para ela ter efeito.
 
 ## 6. Ligar o login
@@ -143,7 +140,7 @@ O login não fica guardado: a app pede-o sempre que se abre, e o site uma vez po
 
 Abrir `https://liturgia-<igreja>.vercel.app`, entrar e, com a igreja certa escolhida no topo:
 
-1. **Membros:** acrescentar os membros (nome completo) e, se quiserem, a alcunha para o OBS.
+1. **Membros:** acrescentar os membros e o pastor (nome completo) e, se quiserem, a alcunha para o OBS.
 2. **Funções:** criar as funções (Pregador, Diáconos, Som, Projeção…). Em cada uma dizer se aparece na escala geral, quantas pessoas são precisas por culto e a ordem.
 3. **Projeção:** cores e logótipo do ecrã da tribuna.
 4. **Modelos:** criar o modelo do culto (itens, durações, funções).
@@ -197,7 +194,7 @@ Só para instalações criadas antes de 27/12/2026. Os ficheiros estão em `supa
 5. Num dia sem culto, correr `20261227_fechar_escrita.sql`. No fim mostra as igrejas que ficaram sem administrador.
 6. Testar logo com a app de computador: mudar de item, mensagem à tribuna, projetar, sincronizar offline.
 7. Se alguma coisa falhar, correr `20261227_reabrir_escrita.sql`: volta tudo ao que era. Para fechar de novo, repetir o passo 5.
-8. Quando nenhum outro programa escrever nos membros sem login (no Supabase original, a Comissão de Nomeações, que já terminou): correr `20261227_fechar_membros.sql` e pôr `NEXT_PUBLIC_EDITAR_MEMBROS=true` na Vercel.
+8. Quando nenhum outro programa escrever nos membros sem login (no Supabase original, a Comissão de Nomeações, que já terminou): correr `20261227_fechar_membros.sql`.
 9. Correr `20261228_escala_geral.sql` (escala geral e avisos). A tabela dos telefones só é criada com os passos 5 e 8 feitos; se foi corrido antes, correr outra vez. O resultado diz se ficou tudo criado.
 
 ### Instalações existentes
@@ -217,7 +214,7 @@ Acrescentar uma linha por cada instalação nova. Esta lista é usada para saber
 - [ ] Registo aberto desligado, SMTP e endereços do login preenchidos
 - [ ] Primeiro administrador criado e a entrar no site
 - [ ] Cada pessoa do som tem a sua conta, com o papel Operador ou Editor
-- [ ] Site na Vercel com as 3 variáveis (`/api/ligacao` mostra o Supabase novo)
+- [ ] Site na Vercel com as 2 variáveis (`/api/ligacao` mostra o Supabase novo)
 - [ ] Membros, funções, projeção e modelo criados
 - [ ] App instalada, ligada ao site e sincronizada
 - [ ] Instalação acrescentada à tabela acima

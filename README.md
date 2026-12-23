@@ -14,7 +14,6 @@ bun run build
 ```
 
 Variáveis em `.env.local`: `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-Opcional: `NEXT_PUBLIC_EDITAR_MEMBROS=true` para gerir os membros na página Membros (só em instalações novas).
 Opcional: `AJUDA_NOME` e `AJUDA_TELEFONE`, a pessoa a quem pedir ajuda. Só aparecem na página Ajuda, a quem entrou.
 
 ## Outras igrejas
@@ -38,7 +37,7 @@ que se desfaz com `20261227_reabrir_escrita.sql`. A ordem para ligar está em [N
 - Tudo em `src/app/(main)/` pede login. `/share`, `/present` e `/api/ligacao` são públicos e só leem.
 - A segurança está nas regras da base de dados. `src/lib/acessos.ts` só decide o que o site mostra.
 
-A tabela `dbMembros` é partilhada com outro programa (Comissão de Nomeações): a liturgia só a lê. As alcunhas ficam em `dbLiturgiaAlcunhas`.
+Os membros (`dbMembros`) gerem-se na página Membros: quem lá estiver, incluindo o pastor, pode ser escolhido em qualquer função. O pastor é o membro com “Pr.” no início do nome e troca-se no botão **Mudar de pastor**. Ao apagar um membro, o nome fica escrito nos cultos onde já estava. As alcunhas ficam em `dbLiturgiaAlcunhas`.
 
 ## Páginas
 
@@ -49,7 +48,7 @@ A tabela `dbMembros` é partilhada com outro programa (Comissão de Nomeações)
 | `/liturgia/evento/[id]/editar` | Editar título/data/hora, itens (arrastar para reordenar) e equipa |
 | `/liturgia/modelos` | Modelos de liturgia |
 | `/configuracoes/funcoes` | Funções/cargos |
-| `/configuracoes/membros` | Alcunhas para o cartão do OBS; em instalações novas também acrescentar/editar/apagar membros |
+| `/configuracoes/membros` | Acrescentar, editar e apagar membros; alcunhas para o cartão do OBS |
 | `/api/ligacao` | Diz à app para Windows qual é o Supabase deste site (valores públicos) |
 | `/configuracoes/acessos` | Quem tem acesso e com que papel (só administradores) |
 | `/entrar` e `/definir-palavra-passe` | Entrar, aceitar o convite e recuperar a palavra-passe |

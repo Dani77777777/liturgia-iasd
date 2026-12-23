@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { JuntarMembro } from '@/components/juntar-membro';
 import { BOTAO, CAMPO, LEGIVEL } from '@/components/escala/estilo';
 import { Pessoa } from '@/lib/marcar';
 import { cn } from '@/lib/utils';
@@ -55,6 +56,7 @@ export function EscolherPessoaDialog({ titulo, descricao, membros, ocupados, per
                         </li>
                     ))}
                     {encontrados.length === 0 && !permiteExterno && <li className="py-4">Não há ninguém com esse nome por escolher.</li>}
+                    {encontrados.length === 0 && <li><JuntarMembro /></li>}
                     {permiteExterno && (externo.length > 1 ? (
                         <li>
                             <Button variant="secondary" className={cn(BOTAO, 'w-full justify-start text-left')} onClick={() => onEscolher({ nome: externo }, externo)}>

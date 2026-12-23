@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { OPCAO, OPCAO_LIGADA } from '@/components/culto/pergunta-hino';
+import { JuntarMembro } from '@/components/juntar-membro';
 import { CAMPO } from '@/components/escala/estilo';
 import { SO_TEXTO } from '@/components/simples/pecas';
 import { Input } from '@/components/ui/input';
@@ -77,6 +78,7 @@ export function ListaPessoas({ membros, escolhidas, ocupados, permiteExterno, pe
         {encontrados.length === 0 && !(permiteExterno && externo.length > 1) ? 'Não há ninguém com esse nome.'
           : permiteExterno && !externo ? 'Não está na lista? Escreve o nome em cima.' : ''}
       </p>
+      {encontrados.length === 0 && <JuntarMembro />}
     </div>
   );
 }

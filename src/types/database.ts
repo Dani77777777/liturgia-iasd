@@ -74,8 +74,7 @@ export interface Membro {
 
 /**
  * Nickname shown on the OBS name card instead of the full name
- * (table dbLiturgiaAlcunhas, 2026-12-05 migration). dbMembros is shared with
- * another program, so the full name there is never changed.
+ * (table dbLiturgiaAlcunhas, 2026-12-05 migration).
  */
 export interface AlcunhaMembro {
     membro_id: number;
