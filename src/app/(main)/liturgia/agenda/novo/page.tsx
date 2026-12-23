@@ -3,7 +3,7 @@
 import { FormEvent, Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import { ACarregar } from '@/components/a-carregar';
 import { usePermissoes } from '@/components/auth-provider';
 import { useChurch } from '@/components/church-provider';
 import { OPCAO, OPCAO_LIGADA } from '@/components/culto/pergunta-hino';
@@ -207,7 +207,7 @@ function NovoCulto() {
       </Aviso>
     );
   }
-  if (dados?.igrejaId !== selectedChurchId || !dados) return <Loader2 className="mx-auto my-20 size-8 animate-spin" aria-label="A carregar" />;
+  if (dados?.igrejaId !== selectedChurchId || !dados) return <ACarregar />;
   return <Passos key={dados.igrejaId} dados={dados} />;
 }
 

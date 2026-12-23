@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { ACarregar } from '@/components/a-carregar';
 import { usePermissoes } from '@/components/auth-provider';
 import { Aviso } from '@/components/protecao';
 import { useEvento } from '@/hooks/use-evento';
@@ -80,6 +80,6 @@ export function CultoProvider({ id, children }: { id: string; children: ReactNod
         );
     }
     if (evento && !permissoes.papel) return <Aviso titulo="Não tens acesso à igreja deste culto" />;
-    if (loading || !valor) return <Loader2 className="mx-auto my-20 size-8 animate-spin" aria-label="A carregar" />;
+    if (loading || !valor) return <ACarregar />;
     return <CultoContext.Provider value={valor}>{children}</CultoContext.Provider>;
 }

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { isToday } from 'date-fns';
-import { CalendarDays, Loader2, Play, Upload } from 'lucide-react';
+import { CalendarDays, Play, Upload } from 'lucide-react';
+import { ACarregar } from '@/components/a-carregar';
 import { useAuth, usePermissoes } from '@/components/auth-provider';
 import { useChurch } from '@/components/church-provider';
 import { BOTAO } from '@/components/escala/estilo';
@@ -13,6 +14,7 @@ import { carregarCultos, CultoCompleto, funcoesDaIgreja } from '@/lib/consultas'
 import { dataParaBD, formatarDataEvento, parseDataEvento } from '@/lib/datas';
 import { diaDoCulto } from '@/lib/escala-geral';
 import { faltasDoCulto, resumoDasFaltas } from '@/lib/linhas';
+import { lembrado, lembrar } from '@/lib/memoria';
 import { cn } from '@/lib/utils';
 import { Funcao } from '@/types/database';
 
@@ -52,12 +54,13 @@ export default function InicioPage() {
     let novo: Proximo;
     try {
       novo = await carregarProximo(selectedChurchId);
+      lembrar(`inicio|${selectedChurchId}`, novo);
     } catch (e) {
       console.error('Erro ao carregar o próximo culto:', e);
       novo = { igrejaId: selectedChurchId, culto: null, doDia: [], funcoes: [], erro: true };
     }
     // Losing the connection for a moment keeps what is on the screen.
-    setCarregado(atual => (novo.erro && atual?.igrejaId === novo.igrejaId && !atual.erro ? atual : novo));
+    setCarregado(atual => (novo.erro && atual?.igrejaId === novo.igrejaId && !atual.erro ? atual : novo.erro ? lembrado<Proximo>(`inicio|${novo.igrejaId}`) ?? novo : novo));
   }, [selectedChurchId]);
 
   useEffect(() => {
@@ -70,7 +73,7 @@ export default function InicioPage() {
     };
   }, [carregar]);
 
-  const proximo = carregado?.igrejaId === selectedChurchId ? carregado : null;
+  const proximo = carregado?.igrejaId === selectedChurchId ? carregado : lembrado<Proximo>(`inicio|${selectedChurchId}`);
   const evento = proximo?.culto?.evento;
   const nome = (acessos.find(a => a.igreja_id === selectedChurchId)?.nome ?? '').trim().split(/\s+/)[0];
 
@@ -80,7 +83,7 @@ export default function InicioPage() {
   const comecar = !faltam.length && permissoes.aoVivo && (hoje || !permissoes.abrirEditar);
 
   const faixa = () => {
-    if (!proximo) return <Loader2 className="mx-auto my-12 size-8 animate-spin" aria-label="A carregar" />;
+    if (!proximo) return <div className="min-h-60"><ACarregar /></div>;
     if (proximo.erro) {
       return (
         <div className="space-y-4">

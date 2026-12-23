@@ -24,7 +24,7 @@ const estaEm = (pathname: string, bases: string[]) =>
 
 function Painel({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { igrejas, selectedChurchId, selectedChurch, loading } = useChurch();
+  const { igrejas, selectedChurchId, selectedChurch } = useChurch();
   const permissoes = usePermissoes(selectedChurchId);
 
   const menu = MENU.filter(l => podeAbrir(l.href, permissoes));
@@ -58,12 +58,12 @@ function Painel({ children }: { children: React.ReactNode }) {
             </div>
         </header>
         <main className="flex-1">
-            {!loading && !selectedChurchId ? (
+            {!selectedChurchId ? (
               <Aviso titulo="Não foi possível carregar as igrejas">
                 <p className="text-muted-foreground">Verifica a ligação à internet e tenta outra vez.</p>
                 <Button onClick={() => window.location.reload()}>Tentar outra vez</Button>
               </Aviso>
-            ) : loading || podeAbrir(pathname, permissoes) ? children : (
+            ) : podeAbrir(pathname, permissoes) ? children : (
               <Aviso titulo="Não tens permissão para abrir esta página">
                 <p className="text-muted-foreground">
                   {selectedChurch && <>Igreja escolhida: {selectedChurch.local}. </>}Se precisares, pede ao administrador.

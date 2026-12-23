@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Loader2, Share2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Share2 } from 'lucide-react';
+import { ACarregar } from '@/components/a-carregar';
 import { usePermissoes } from '@/components/auth-provider';
 import { useChurch } from '@/components/church-provider';
 import { Avisar } from '@/components/escala/avisar';
@@ -27,7 +28,7 @@ export default function EscalaPage() {
   const minhas = funcoes.filter(f => permissoes.marcar(f.id));
 
   const conteudo = () => {
-    if (aCarregar || !selectedChurchId) return <Loader2 className="mx-auto my-16 h-8 w-8 animate-spin" aria-label="A carregar" />;
+    if (aCarregar || !selectedChurchId) return <ACarregar />;
     if (erro === 'falta-migracao') {
       return (
         <div className="space-y-2 rounded-xl border-2 border-amber-600 bg-amber-50 p-6">

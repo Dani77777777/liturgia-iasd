@@ -1,12 +1,12 @@
 'use client';
 
 import { FormEvent, Suspense, useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { Funcao } from '@/types/database';
 import { faltaMigracao } from '@/lib/acoes';
 import { ordenarFuncoes } from '@/lib/escala-geral';
 import { cn } from '@/lib/utils';
+import { ACarregar } from '@/components/a-carregar';
 import { useChurch } from '@/components/church-provider';
 import { useConfirmar } from '@/components/confirm-provider';
 import { ColorPicker } from '@/components/color-picker';
@@ -164,7 +164,7 @@ function Funcoes() {
       </div>
       <Button className={PRINCIPAL} onClick={() => abrir('nova')}>Criar uma função</Button>
       {!atuais ? (
-        <div className="flex justify-center py-10"><Loader2 className="size-8 animate-spin text-muted-foreground" aria-label="A carregar" /></div>
+        <ACarregar />
       ) : atuais.erro ? (
         <div className="space-y-4 text-center">
           <p>Não foi possível carregar as funções. Verifica a ligação à internet.</p>

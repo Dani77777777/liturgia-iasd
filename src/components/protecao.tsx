@@ -2,8 +2,8 @@
 
 import { ReactNode, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
 import { ligacaoDoEmail } from '@/lib/supabase';
+import { ACarregar } from '@/components/a-carregar';
 import { useAuth } from '@/components/auth-provider';
 import { Button } from '@/components/ui/button';
 
@@ -55,7 +55,7 @@ export function Protecao({ children }: { children: ReactNode }) {
     );
   }
   if (estado !== 'pronto' || aceitarConvite) {
-    return <div className="flex flex-1 items-center justify-center py-20"><Loader2 className="h-8 w-8 animate-spin" aria-label="A carregar" /></div>;
+    return <ACarregar />;
   }
   if (acessos.length === 0) {
     return (

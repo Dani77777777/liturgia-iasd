@@ -1,10 +1,10 @@
 'use client';
 
 import { FormEvent, Suspense, useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { nomePapel, Papel, PAPEIS } from '@/lib/acessos';
 import { cn } from '@/lib/utils';
+import { ACarregar } from '@/components/a-carregar';
 import { useAuth } from '@/components/auth-provider';
 import { useChurch } from '@/components/church-provider';
 import { useConfirmar } from '@/components/confirm-provider';
@@ -204,7 +204,7 @@ function Acessos() {
       </div>
 
       {!atuais ? (
-        <div className="flex justify-center py-10"><Loader2 className="size-8 animate-spin text-muted-foreground" aria-label="A carregar" /></div>
+        <ACarregar />
       ) : atuais.erro ? (
         <div className="space-y-4 text-center">
           <p>Não foi possível carregar os acessos. Verifica a ligação à internet.</p>

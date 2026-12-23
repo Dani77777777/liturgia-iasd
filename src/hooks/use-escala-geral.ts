@@ -6,6 +6,7 @@ import { Funcao } from '@/types/database';
 import { faltaMigracao } from '@/lib/acoes';
 import { carregarEquipas } from '@/lib/consultas';
 import { CultoEquipa, funcoesDaEscala } from '@/lib/escala-geral';
+import { lembrado, lembrar } from '@/lib/memoria';
 import { limitesDoTrimestre } from '@/lib/trimestre';
 
 const POLL_MS = 15000;
@@ -25,6 +26,8 @@ export function useEscalaGeral(igrejaId: number | null, trimestre: string) {
     const [carregado, setCarregado] = useState<Carregado | null>(null);
     const chave = `${igrejaId}|${trimestre}`;
     const pedido = useRef(0);
+    /** The quarter that already has an answer on the screen. */
+    const mostrado = useRef('');
 
     const recarregar = useCallback(async () => {
         if (!igrejaId) return;
@@ -43,9 +46,12 @@ export function useEscalaGeral(igrejaId: number | null, trimestre: string) {
             console.error('Erro ao carregar a escala:', e);
             novo = { chave, cultos: [], funcoes: [], erro: faltaMigracao(e as { code?: string }) ? 'falta-migracao' : 'sem-ligacao' };
         }
-        if (este !== pedido.current) return; // a newer one is on its way
+        // A newer one is on its way. But the first answer is shown at once, instead of waiting for the next.
+        if (este !== pedido.current && mostrado.current === chave) return;
+        mostrado.current = chave;
+        if (!novo.erro) lembrar(`escala|${chave}`, novo);
         // Losing the connection for a moment keeps what is on the screen.
-        setCarregado(atual => (novo.erro === 'sem-ligacao' && atual?.chave === chave && !atual.erro ? atual : novo));
+        setCarregado(atual => (novo.erro === 'sem-ligacao' && atual?.chave === chave && !atual.erro ? atual : novo.erro === 'sem-ligacao' ? lembrado<Carregado>(`escala|${chave}`) ?? novo : novo));
     }, [igrejaId, trimestre, chave]);
 
     useEffect(() => {
@@ -78,7 +84,7 @@ export function useEscalaGeral(igrejaId: number | null, trimestre: string) {
     }, [igrejaId, recarregar]);
 
     return useMemo(() => {
-        const meu = carregado?.chave === chave ? carregado : null;
+        const meu = carregado?.chave === chave ? carregado : lembrado<Carregado>(`escala|${chave}`);
         return { chave, aCarregar: !meu, cultos: meu?.cultos ?? [], funcoes: meu?.funcoes ?? [], erro: meu?.erro ?? null, recarregar };
     }, [carregado, chave, recarregar]);
 }

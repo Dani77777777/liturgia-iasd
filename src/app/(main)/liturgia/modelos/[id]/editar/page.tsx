@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import { ACarregar } from '@/components/a-carregar';
 import { ModelForm } from '@/components/liturgia/model-form';
 import { PAGINA, Voltar } from '@/components/simples/pecas';
 import { supabase } from '@/lib/supabase';
@@ -20,7 +20,7 @@ export default function EditarModeloPage() {
     return () => { ativo = false; };
   }, [id]);
 
-  if (modelo === undefined) return <div className="flex justify-center py-20"><Loader2 className="size-8 animate-spin text-muted-foreground" aria-label="A carregar" /></div>;
+  if (modelo === undefined) return <ACarregar />;
   if (!modelo) {
     return (
       <div className={`${PAGINA} space-y-2`}>

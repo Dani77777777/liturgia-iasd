@@ -4,7 +4,7 @@ import { ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { isToday } from 'date-fns';
-import { Loader2 } from 'lucide-react';
+import { ACarregar } from '@/components/a-carregar';
 import { usePermissoes } from '@/components/auth-provider';
 import { useChurch } from '@/components/church-provider';
 import { avisoErro, BOTAO } from '@/components/escala/estilo';
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { carregarCultos, CultoCompleto, funcoesDaIgreja } from '@/lib/consultas';
 import { dataParaBD, formatarDataEvento, parseDataEvento } from '@/lib/datas';
 import { faltasDoCulto } from '@/lib/linhas';
+import { lembrado, lembrar } from '@/lib/memoria';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { Evento, Funcao } from '@/types/database';
@@ -48,35 +49,37 @@ function Linha({ evento, href, children }: { evento: Evento; href: string; child
   );
 }
 
-/** Loads page after page; starts over when `ler` changes. */
-function usePaginas<T>(ler: (saltar: number) => Promise<T[]>) {
-  const [resultado, setResultado] = useState<{ ler: typeof ler; lista: T[]; mais: boolean; erro?: boolean } | null>(null);
+/** Loads page after page; starts over when `ler` changes. The first page is kept under `chave`. */
+function usePaginas<T>(chave: string, ler: (saltar: number) => Promise<T[]>) {
+  type Lido = { lista: T[]; mais: boolean; erro?: boolean };
+  const [resultado, setResultado] = useState<Lido & { ler: typeof ler } | null>(null);
   const [aLer, setALer] = useState(false);
 
   const carregar = useCallback(async (antes: T[]) => {
     setALer(true);
     try {
       const nova = await ler(antes.length);
+      if (!antes.length) lembrar(`cultos|${chave}`, { lista: nova, mais: nova.length === POR_PAGINA });
       setResultado({ ler, lista: [...antes, ...nova], mais: nova.length === POR_PAGINA });
     } catch (e) {
       console.error('Erro ao carregar os cultos:', e);
       if (antes.length) avisoErro('Não foi possível ver mais. Verifica a ligação à internet e tenta outra vez.');
-      else setResultado({ ler, lista: [], mais: false, erro: true });
+      else setResultado({ ler, ...(lembrado<Lido>(`cultos|${chave}`) ?? { lista: [], mais: false, erro: true }) });
     }
     setALer(false);
-  }, [ler]);
+  }, [chave, ler]);
 
   useEffect(() => {
     const t = setTimeout(() => carregar([]), 0);
     return () => clearTimeout(t);
   }, [carregar]);
 
-  const atual = resultado?.ler === ler ? resultado : null;
+  const atual = resultado?.ler === ler ? resultado : lembrado<Lido>(`cultos|${chave}`);
   return { lista: atual?.lista ?? null, erro: !!atual?.erro, mais: !!atual?.mais, aLer, verMais: () => carregar(atual?.lista ?? []), tentar: () => carregar([]) };
 }
 
 function Estado({ p, vazio, children }: { p: ReturnType<typeof usePaginas>; vazio: string; children: ReactNode }) {
-  if (!p.lista) return <Loader2 className="mx-auto my-12 size-8 animate-spin" aria-label="A carregar" />;
+  if (!p.lista) return <ACarregar />;
   if (p.erro) {
     return (
       <div className="space-y-3">
@@ -102,7 +105,7 @@ function Proximos({ igrejaId, soHoje }: { igrejaId: number; soHoje: boolean }) {
     const [cultos, funcoes] = await Promise.all([carregarCultos(igrejaId, hoje, soHoje ? hoje : undefined, POR_PAGINA, saltar), funcoesDaIgreja(igrejaId)]);
     return cultos.map(c => ({ ...c, funcoes }));
   }, [igrejaId, soHoje]);
-  const p = usePaginas<CultoCompleto & { funcoes: Funcao[] }>(ler);
+  const p = usePaginas<CultoCompleto & { funcoes: Funcao[] }>(`${soHoje ? 'hoje' : 'proximos'}|${igrejaId}`, ler);
 
   const linha = (c: CultoCompleto & { funcoes: Funcao[] }) => {
     const faltam = faltasDoCulto(c, p.lista ?? [], c.funcoes, permissoes).length;
@@ -141,7 +144,7 @@ function Anteriores({ igrejaId }: { igrejaId: number }) {
     if (error) throw error;
     return data;
   }, [igrejaId]);
-  const p = usePaginas(ler);
+  const p = usePaginas(`anteriores|${igrejaId}`, ler);
   return (
     <Estado p={p} vazio="Ainda não há cultos anteriores.">
       {porMes(p.lista ?? [], e => e).map(g => (
@@ -158,7 +161,7 @@ function Cultos() {
   const { selectedChurchId } = useChurch();
   const permissoes = usePermissoes(selectedChurchId);
   const vista = lerVista(useSearchParams().get('view'));
-  if (!selectedChurchId) return <Loader2 className="mx-auto my-20 size-8 animate-spin" aria-label="A carregar" />;
+  if (!selectedChurchId) return <ACarregar />;
 
   const titulo = { proximos: 'Cultos', hoje: 'Cultos de hoje', anteriores: 'Cultos anteriores', calendario: 'Calendário' }[vista];
   return (

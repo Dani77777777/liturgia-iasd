@@ -5,11 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Building2 } from 'lucide-react';
 
 export function ChurchSelector() {
-  const { igrejas, selectedChurchId, setChurchId, loading } = useChurch();
-
-  if (loading) {
-      return <div className="w-[130px] sm:w-[200px] h-10 animate-pulse bg-muted rounded" />;
-  }
+  const { igrejas, selectedChurchId, setChurchId } = useChurch();
 
   if (igrejas.length === 0) {
       return <div className="text-sm text-muted-foreground">Nenhuma igreja encontrada.</div>;

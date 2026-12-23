@@ -1,11 +1,12 @@
 'use client';
 
 import { CSSProperties, useState } from 'react';
-import { Loader2, Music } from 'lucide-react';
+import { Music } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { faltaMigracao, MSG_MIGRACAO } from '@/lib/acoes';
 import { cn } from '@/lib/utils';
 import { LiturgiaConfig } from '@/types/database';
+import { ACarregar } from '@/components/a-carregar';
 import { useChurch } from '@/components/church-provider';
 import { ColorPicker } from '@/components/color-picker';
 import { OPCAO, OPCAO_LIGADA } from '@/components/culto/pergunta-hino';
@@ -159,7 +160,7 @@ export default function ProjecaoConfigPage() {
                 <p className="text-muted-foreground">O ecrã virado para a tribuna{selectedChurch && ` de ${selectedChurch.local}`}: o momento atual, o tempo que falta e as mensagens.</p>
             </div>
             {loading || !selectedChurchId || config?.igreja_id !== selectedChurchId
-                ? <div className="flex justify-center py-10"><Loader2 className="size-8 animate-spin text-muted-foreground" aria-label="A carregar" /></div>
+                ? <ACarregar />
                 : <Formulario key={selectedChurchId} guardada={config} igrejaId={selectedChurchId} />}
         </div>
     );

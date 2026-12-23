@@ -1,9 +1,9 @@
 'use client';
 
 import { FormEvent, Suspense, useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
+import { ACarregar } from '@/components/a-carregar';
 import { useChurch } from '@/components/church-provider';
 import { useConfirmar } from '@/components/confirm-provider';
 import { avisoErro, avisoFeito, BOTAO, CAMPO, mensagemErro } from '@/components/escala/estilo';
@@ -175,7 +175,7 @@ function Membros() {
         <Input id="procurar" type="search" autoComplete="off" value={filtro} onChange={e => setFiltro(e.target.value)} placeholder="Nome ou alcunha" className={CAMPO} />
       </Pergunta>
       {aCarregar ? (
-        <div className="flex justify-center py-10"><Loader2 className="size-8 animate-spin text-muted-foreground" aria-label="A carregar" /></div>
+        <ACarregar />
       ) : visiveis.length === 0 ? (
         <p role="status">{membros.length === 0 ? 'Esta igreja ainda não tem membros na lista.' : 'Não encontrei ninguém com esse nome.'}</p>
       ) : (

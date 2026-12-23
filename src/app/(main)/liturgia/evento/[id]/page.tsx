@@ -4,7 +4,7 @@ import { ReactNode, Suspense, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { isToday } from 'date-fns';
-import { Loader2 } from 'lucide-react';
+import { ACarregar } from '@/components/a-carregar';
 import { usePermissoes } from '@/components/auth-provider';
 import { detalhe, ListaMomentos } from '@/components/ao-vivo/lista';
 import { MensagemTribuna, mudarMensagem } from '@/components/ao-vivo/mensagem';
@@ -75,7 +75,7 @@ function DuranteOCulto() {
   // Without asking the site for anything, so it also opens if the internet fails during the service.
   const abrir = (v: Vista | null) => window.history.pushState(null, '', v ? `${base}?ver=${v}` : base);
 
-  if (loading && !evento) return <Loader2 className="mx-auto my-20 size-8 animate-spin" aria-label="A carregar" />;
+  if (loading && !evento) return <ACarregar />;
   if (!evento) {
     return (
       <Aviso titulo="Não foi possível abrir este culto">

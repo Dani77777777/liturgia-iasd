@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Loader2 } from 'lucide-react';
+import { ACarregar } from '@/components/a-carregar';
 import { useChurch } from '@/components/church-provider';
 import { BOTAO } from '@/components/escala/estilo';
 import { LinhaMudar, PAGINA, PRINCIPAL, Voltar } from '@/components/simples/pecas';
@@ -37,7 +37,7 @@ export default function ModelosPage() {
       </div>
       <Button asChild className={PRINCIPAL}><Link href="/liturgia/modelos/criar">Criar um modelo</Link></Button>
       {!atuais ? (
-        <div className="flex justify-center py-10"><Loader2 className="size-8 animate-spin text-muted-foreground" aria-label="A carregar" /></div>
+        <ACarregar />
       ) : atuais.erro ? (
         <div className="space-y-4 text-center">
           <p>Não foi possível carregar os modelos. Verifica a ligação à internet.</p>

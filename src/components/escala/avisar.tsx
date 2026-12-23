@@ -1,13 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2, MessageCircle } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
 import { format } from 'date-fns';
 import { supabase } from '@/lib/supabase';
 import { Aviso, avisosDoPeriodo, ligacaoWhatsApp, mudouDepois, numeroWhatsApp, TEXTOS_INICIAIS } from '@/lib/avisos';
 import { formatarDataEvento, LOCALE } from '@/lib/datas';
 import { CultoEquipa, diaDoCulto } from '@/lib/escala-geral';
 import { useAvisos } from '@/hooks/use-avisos';
+import { ACarregar } from '@/components/a-carregar';
 import { avisoErro, avisoFeito, BOTAO, CAMPO, mensagemErro } from '@/components/escala/estilo';
 import { TelefoneDialog } from '@/components/escala/telefone-dialog';
 import { TextosDialog } from '@/components/escala/textos-dialog';
@@ -71,7 +72,7 @@ export function Avisar({ igrejaId, trimestre, hoje, cultos, funcoes, minhas, pod
     };
 
     if (!dias.length) return <p>Ainda não há ninguém escalado de hoje em diante. Quando marcares as pessoas, as mensagens aparecem aqui.</p>;
-    if (!dados) return <Loader2 className="mx-auto h-8 w-8 animate-spin" aria-label="A carregar" />;
+    if (!dados) return <ACarregar />;
     if (dados.erro) {
         return (
             <div className="space-y-4">
