@@ -771,11 +771,13 @@ end $$;
 --    ordem          ordem das colunas
 --    minimo         pessoas precisas por culto
 --    nome_mensagem  como aparece no aviso, ex.: "Diaconato" (vazio usa o nome)
+--    combina_com    outras funções que a mesma pessoa pode fazer no mesmo dia
 -- ---------------------------------------------------------------------
 alter table public."dbFuncoes" add column if not exists na_escala boolean not null default true;
 alter table public."dbFuncoes" add column if not exists ordem integer not null default 0;
 alter table public."dbFuncoes" add column if not exists minimo integer not null default 1 check (minimo between 1 and 20);
 alter table public."dbFuncoes" add column if not exists nome_mensagem text check (char_length(nome_mensagem) <= 60);
+alter table public."dbFuncoes" add column if not exists combina_com bigint[] not null default '{}';
 
 
 -- ---------------------------------------------------------------------

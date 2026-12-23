@@ -19,6 +19,8 @@ export interface Funcao {
     minimo?: number;
     /** Name used in WhatsApp messages, e.g. "Diaconato". Empty uses `nome`. */
     nome_mensagem?: string | null;
+    /** Roles the same person can also do that day, in either direction (2026-12-29 migration). */
+    combina_com?: number[];
 }
 
 /**

@@ -7,7 +7,7 @@ import { BOTAO } from '@/components/escala/estilo';
 import { Button } from '@/components/ui/button';
 import { formatarDataEvento } from '@/lib/datas';
 import { cargoPreenchido, nomeOriginal, nomeResponsavel, nomesDaFuncao } from '@/lib/escala';
-import { CultoEquipa, faltasDoCulto, funcoesPedidas, quantosFaltam } from '@/lib/escala-geral';
+import { CultoEquipa, faltasDoCulto, funcoesPedidas, quantosFaltam, Sugestao } from '@/lib/escala-geral';
 import { cn } from '@/lib/utils';
 import { EventoCargo, Funcao } from '@/types/database';
 
@@ -23,13 +23,16 @@ interface Props {
     /** Something is being saved. */
     ocupado: boolean;
     onJuntar: (funcao: Funcao) => void;
+    /** Who could also take this role, from the ones that go together. */
+    sugestoes: (funcao: Funcao) => Sugestao[];
+    onSugestao: (funcao: Funcao, sugestao: Sugestao) => void;
     onTirar: (funcao: Funcao, cargo: EventoCargo) => void;
 }
 
 const textoFaltam = (n: number) => (n === 1 ? 'Falta 1 pessoa' : `Faltam ${n} pessoas`);
 
 /** One service: closed shows who does what; open lets people be assigned. */
-export function BlocoCulto({ culto, cultos, funcoes, repetidas, aberto, onAbrir, ocupado, onJuntar, onTirar }: Props) {
+export function BlocoCulto({ culto, cultos, funcoes, repetidas, aberto, onAbrir, ocupado, onJuntar, sugestoes, onSugestao, onTirar }: Props) {
     const [verTodas, setVerTodas] = useState(false);
     const { evento, cargos } = culto;
     const pedidas = funcoesPedidas(culto, cultos, funcoes);
@@ -100,6 +103,13 @@ export function BlocoCulto({ culto, cultos, funcoes, repetidas, aberto, onAbrir,
                                             </li>
                                         ))}
                                     </ul>
+                                    {faltam > 0 && sugestoes(f).map(s => (
+                                        <Button key={s.chave} variant="outline" className={cn(BOTAO, 'w-full flex-col gap-0 border-dashed')} disabled={ocupado}
+                                            onClick={() => onSugestao(f, s)}>
+                                            Pôr também {s.nome}
+                                            <span className="text-base font-normal text-zinc-700">Sugestão: já está em {s.funcoes.join(', ')}</span>
+                                        </Button>
+                                    ))}
                                     <Button variant={faltam ? 'default' : 'outline'} className={cn(BOTAO, 'w-full')} disabled={ocupado}
                                         aria-label={`${marcados.length ? 'Juntar outra pessoa' : 'Escolher pessoa'} em ${f.nome}`} onClick={() => onJuntar(f)}>
                                         {marcados.length ? <Plus className="h-5 w-5" /> : <UserPlus className="h-5 w-5" />}

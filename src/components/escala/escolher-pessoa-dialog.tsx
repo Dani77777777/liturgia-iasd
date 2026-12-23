@@ -16,6 +16,8 @@ interface Props {
     membros: MembroResumo[];
     /** What each member already does that day, e.g. "Louvor". */
     ocupados: Map<number, string[]>;
+    /** Keys (chaveDe) of who can do this too: they come first, without a warning. */
+    sugeridos: string[];
     permiteExterno: boolean;
     onEscolher: (pessoa: Pessoa, nome: string) => void;
     onFechar: () => void;
@@ -24,10 +26,12 @@ interface Props {
 const semAcentos = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Search and pick one person. Mount it only while open, so the search starts empty. */
-export function EscolherPessoaDialog({ titulo, descricao, membros, ocupados, permiteExterno, onEscolher, onFechar }: Props) {
+export function EscolherPessoaDialog({ titulo, descricao, membros, ocupados, sugeridos, permiteExterno, onEscolher, onFechar }: Props) {
     const [pesquisa, setPesquisa] = useState('');
     const palavras = semAcentos(pesquisa).split(/\s+/).filter(Boolean);
-    const encontrados = membros.filter(m => palavras.every(p => semAcentos(m.nome).includes(p)));
+    const sugerido = (m: MembroResumo) => sugeridos.includes(`m:${m.id}`);
+    const encontrados = membros.filter(m => palavras.every(p => semAcentos(m.nome).includes(p)))
+        .sort((a, b) => Number(sugerido(b)) - Number(sugerido(a)));
     const externo = pesquisa.trim();
 
     return (
@@ -51,7 +55,9 @@ export function EscolherPessoaDialog({ titulo, descricao, membros, ocupados, per
                         <li key={m.id}>
                             <Button variant="outline" className={cn(BOTAO, 'w-full flex-col items-start gap-0 text-left')} onClick={() => onEscolher({ id: m.id }, m.nome)}>
                                 {m.nome}
-                                {ocupados.has(m.id) && <span className="text-base font-normal text-amber-900">Nesse dia já está em: {ocupados.get(m.id)!.join(', ')}</span>}
+                                {ocupados.has(m.id) && (sugerido(m)
+                                    ? <span className="text-base font-normal text-zinc-700">Sugestão: já está em {ocupados.get(m.id)!.join(', ')}</span>
+                                    : <span className="text-base font-normal text-amber-900">Nesse dia já está em: {ocupados.get(m.id)!.join(', ')}</span>)}
                             </Button>
                         </li>
                     ))}

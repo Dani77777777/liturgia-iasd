@@ -8,8 +8,8 @@ import { avisoErro, avisoFeito, BOTAO, mensagemErro } from '@/components/escala/
 import { Button } from '@/components/ui/button';
 import { formatarDataEvento } from '@/lib/datas';
 import { nomeResponsavel } from '@/lib/escala';
-import { chavePessoa, CultoEquipa, diaDoCulto, faltasDoCulto, pessoasRepetidas } from '@/lib/escala-geral';
-import { Desfazer, juntarPessoa, tirarPessoa } from '@/lib/marcar';
+import { chavePessoa, CultoEquipa, diaDoCulto, faltasDoCulto, pessoasRepetidas, sugestoesPara } from '@/lib/escala-geral';
+import { Desfazer, juntarPessoa, Pessoa, tirarPessoa } from '@/lib/marcar';
 import { sabadosDoTrimestre } from '@/lib/trimestre';
 import { cn } from '@/lib/utils';
 import { EventoCargo, Funcao, MembroResumo } from '@/types/database';
@@ -89,6 +89,11 @@ export function MarcarPessoas({ igrejaId, trimestre, hoje, cultos, funcoes, minh
     const tirar = (culto: CultoEquipa, funcao: Funcao, cargo: EventoCargo) =>
         mudar(() => tirarPessoa(culto, funcao, cargo), `${nomeResponsavel(cargo)} saiu de ${funcao.nome}, ${formatarDataEvento(culto.evento.data, "d 'de' MMMM")}.`);
 
+    const juntar = (culto: CultoEquipa, funcao: Funcao, pessoa: Pessoa, nome: string) =>
+        mudar(() => juntarPessoa(culto, funcao.id, pessoa), `${nome} ficou em ${funcao.nome}, ${formatarDataEvento(culto.evento.data, "d 'de' MMMM")}.`);
+
+    const sugestoes = (culto: CultoEquipa, funcao: Funcao) => sugestoesPara(funcao, cultos.filter(x => diaDoCulto(x) === diaDoCulto(culto)), funcoes);
+
     const bloco = (c: CultoEquipa) => (
         <BlocoCulto
             key={c.evento.id}
@@ -100,6 +105,8 @@ export function MarcarPessoas({ igrejaId, trimestre, hoje, cultos, funcoes, minh
             onAbrir={a => abrir(c.evento.id, a)}
             ocupado={ocupado}
             onJuntar={funcao => setAEscolher({ cultoId: c.evento.id, funcao })}
+            sugestoes={f => sugestoes(c, f)}
+            onSugestao={(f, s) => juntar(c, f, s.pessoa, s.nome)}
             onTirar={(f, cargo) => tirar(c, f, cargo)}
         />
     );
@@ -160,11 +167,12 @@ export function MarcarPessoas({ igrejaId, trimestre, hoje, cultos, funcoes, minh
                     descricao={formatarDataEvento(cultoEscolhido.evento.data)}
                     membros={membros.filter(m => !jaNaFuncao.has(`m:${m.id}`))}
                     ocupados={ocupados}
+                    sugeridos={sugestoes(cultoEscolhido, aEscolher.funcao).map(s => s.chave)}
                     permiteExterno={aEscolher.funcao.permite_externo}
                     onFechar={() => setAEscolher(null)}
                     onEscolher={(pessoa, nome) => {
                         setAEscolher(null);
-                        mudar(() => juntarPessoa(cultoEscolhido, aEscolher.funcao.id, pessoa), `${nome} ficou em ${aEscolher.funcao.nome}, ${formatarDataEvento(cultoEscolhido.evento.data, "d 'de' MMMM")}.`);
+                        juntar(cultoEscolhido, aEscolher.funcao, pessoa, nome);
                     }}
                 />
             )}

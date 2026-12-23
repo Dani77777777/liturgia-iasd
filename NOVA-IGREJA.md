@@ -196,6 +196,7 @@ Só para instalações criadas antes de 27/12/2026. Os ficheiros estão em `supa
 7. Se alguma coisa falhar, correr `20261227_reabrir_escrita.sql`: volta tudo ao que era. Para fechar de novo, repetir o passo 5.
 8. Quando nenhum outro programa escrever nos membros sem login (no Supabase original, a Comissão de Nomeações, que já terminou): correr `20261227_fechar_membros.sql`.
 9. Correr `20261228_escala_geral.sql` (escala geral e avisos). A tabela dos telefones só é criada com os passos 5 e 8 feitos; se foi corrido antes, correr outra vez. O resultado diz se ficou tudo criado.
+10. Correr `20261229_mesma_pessoa.sql` (funções que a mesma pessoa pode fazer no mesmo dia, por exemplo Entrada e Tribuna). Depois escolhem-se no site, em **Definições › Funções**.
 
 ### Instalações existentes
 

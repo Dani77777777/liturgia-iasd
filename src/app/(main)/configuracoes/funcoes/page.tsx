@@ -4,7 +4,7 @@ import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Funcao } from '@/types/database';
 import { faltaMigracao } from '@/lib/acoes';
-import { ordenarFuncoes } from '@/lib/escala-geral';
+import { combinam, ordenarFuncoes } from '@/lib/escala-geral';
 import { cn } from '@/lib/utils';
 import { ACarregar } from '@/components/a-carregar';
 import { useChurch } from '@/components/church-provider';
@@ -17,8 +17,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 /** Name, whether it is in the schedule and how many people. The rest is under "Mais opções". */
-function FormFuncao({ funcao, igrejaId, ordemNova, onGuardado, onApagada }: {
+function FormFuncao({ funcao, outras, igrejaId, ordemNova, onGuardado, onApagada }: {
   funcao: Funcao | null;
+  /** The other roles that can go with this one; empty before the 2026-12-29 migration. */
+  outras: Funcao[];
   igrejaId: number;
   ordemNova: number;
   onGuardado: () => void;
@@ -33,6 +35,8 @@ function FormFuncao({ funcao, igrejaId, ordemNova, onGuardado, onApagada }: {
   const [ordem, setOrdem] = useState(String(funcao?.ordem ?? ordemNova));
   const [minimo, setMinimo] = useState(String(funcao?.minimo ?? 1));
   const [nomeMensagem, setNomeMensagem] = useState(funcao?.nome_mensagem ?? '');
+  const juntasAntes = funcao ? outras.filter(o => combinam(o, funcao)).map(o => o.id) : [];
+  const [juntas, setJuntas] = useState(juntasAntes);
   const [aGuardar, setAGuardar] = useState(false);
 
   const guardar = async (e: FormEvent) => {
@@ -45,6 +49,7 @@ function FormFuncao({ funcao, igrejaId, ordemNova, onGuardado, onApagada }: {
       ordem: parseInt(ordem) || 0,
       minimo: Math.min(20, Math.max(1, parseInt(minimo) || 1)),
       nome_mensagem: nomeMensagem.trim() || null,
+      ...(outras.length > 0 && { combina_com: juntas }),
     };
     const gravar = (dados: Partial<Funcao>) => funcao
       ? supabase.from('dbFuncoes').update(dados).eq('id', funcao.id)
@@ -53,6 +58,11 @@ function FormFuncao({ funcao, igrejaId, ordemNova, onGuardado, onApagada }: {
     let { error } = await gravar({ ...base, ...escala });
     // Before the general schedule migration those columns don't exist
     if (faltaMigracao(error)) ({ error } = await gravar(base));
+    // It may be written on the other role instead: take it out there too.
+    for (const o of outras) {
+      if (error || !funcao || juntas.includes(o.id) || !o.combina_com?.includes(funcao.id)) continue;
+      ({ error } = await supabase.from('dbFuncoes').update({ combina_com: o.combina_com.filter(id => id !== funcao.id) }).eq('id', o.id));
+    }
     setAGuardar(false);
     if (error) {
       console.error('Erro ao guardar a função:', error);
@@ -89,6 +99,16 @@ function FormFuncao({ funcao, igrejaId, ordemNova, onGuardado, onApagada }: {
           <Pergunta id="minimo" titulo="Quantas pessoas em cada culto?">
             <Input id="minimo" type="number" inputMode="numeric" min={1} max={20} value={minimo} onChange={e => setMinimo(e.target.value)} className={CAMPO} />
           </Pergunta>
+        )}
+        {naEscala && outras.length > 0 && (
+          <MaisOpcoes titulo="A mesma pessoa também pode fazer" texto={juntas.length ? outras.filter(o => juntas.includes(o.id)).map(o => o.nome).join(', ') : 'Nenhuma outra função'}>
+            <p className="text-muted-foreground">Escolhe as funções que quem faz esta também pode fazer no mesmo dia. A Escala dá a sugestão e não avisa. Ninguém é marcado sozinho.</p>
+            <div>
+              {outras.map(o => (
+                <Caixa key={o.id} titulo={o.nome} ligada={juntas.includes(o.id)} onMudar={l => setJuntas(l ? [...juntas, o.id] : juntas.filter(id => id !== o.id))} />
+              ))}
+            </div>
+          </MaisOpcoes>
         )}
         <MaisOpcoes texto="Descrição, cor, convidados e nome nas mensagens">
           <Caixa ligada={permiteExterno} onMudar={setPermiteExterno} titulo="Pode ser alguém de fora" texto="Deixa escrever o nome de quem não está na lista de membros." />
@@ -149,7 +169,7 @@ function Funcoes() {
           <Fechar onClick={fechar}>Voltar às funções</Fechar>
           <h1 ref={titulo} tabIndex={-1} className="text-3xl font-bold break-words outline-none">{aberta?.nome ?? 'Função nova'}</h1>
         </div>
-        <FormFuncao key={ver} funcao={aberta} igrejaId={selectedChurchId} onGuardado={acabar} onApagada={acabar}
+        <FormFuncao key={ver} funcao={aberta} outras={atuais.funcoes.filter(f => f.id !== aberta?.id && f.na_escala && f.combina_com)} igrejaId={selectedChurchId} onGuardado={acabar} onApagada={acabar}
           ordemNova={Math.max(0, ...atuais.funcoes.map(f => f.ordem ?? 0)) + 1} />
       </div>
     );
@@ -177,7 +197,8 @@ function Funcoes() {
           {atuais.funcoes.map(f => (
             <li key={f.id}>
               <LinhaMudar titulo={f.nome} onClick={() => abrir(f.id)}>
-                {[f.na_escala === false ? 'Não aparece na Escala' : f.na_escala ? `${f.minimo} por culto` : '', f.permite_externo ? 'pode ser alguém de fora' : ''].filter(Boolean).join(', ')}
+                {[f.na_escala === false ? 'Não aparece na Escala' : f.na_escala ? `${f.minimo} por culto` : '', f.permite_externo ? 'pode ser alguém de fora' : '',
+                  f.na_escala ? atuais.funcoes.filter(o => o.na_escala && combinam(o, f)).map(o => o.nome).join(', ').replace(/^(?=.)/, 'a mesma pessoa pode fazer ') : ''].filter(Boolean).join(', ')}
               </LinhaMudar>
             </li>
           ))}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EventoCargo, Funcao } from '@/types/database';
 import { avisosDoPeriodo, ligacaoWhatsApp, mudouDepois, numeroWhatsApp, primeiroNome, TEXTOS_INICIAIS } from '@/lib/avisos';
-import { CultoEquipa, faltasDoCulto, funcoesDaEscala, pessoasRepetidas } from '@/lib/escala-geral';
+import { CultoEquipa, faltasDoCulto, funcoesDaEscala, pessoasRepetidas, sugestoesPara } from '@/lib/escala-geral';
 
 const funcao = (id: number, nome: string, p: Partial<Funcao> = {}): Funcao => ({ id, nome, cor: '#000', permite_externo: true, na_escala: true, ordem: id, minimo: 1, ...p });
 const diaconos = funcao(1, 'Diáconos', { minimo: 2, nome_mensagem: 'Diaconato' });
@@ -102,5 +102,21 @@ describe('escala geral', () => {
     it('finds people with two roles on the same day', () => {
         expect(pessoasRepetidas([manha, culto(2, '2027-01-02', [marca(2, ana)])], funcoes)).toEqual([{ nome: 'Ana Exemplo', funcoes: ['Diáconos', 'Louvor'] }]);
         expect(pessoasRepetidas([manha], funcoes)).toEqual([]);
+    });
+
+    it('sugere quem está numa função que a mesma pessoa pode acumular, e não avisa', () => {
+        const porta = funcao(5, 'Entrada', { combina_com: [6] });
+        const tribuna = funcao(6, 'Tribuna', { permite_externo: false });
+        const todas = [porta, tribuna, louvor];
+        const rui = membro(8, 'Rui Exemplo');
+        const c = culto(1, '2027-01-02', [marca(5, ana), marca(5, rui), marca(2, rui), marca(5, { pessoa_nome: 'Zé Fora' })]);
+        // Rui also has a role that doesn't go with it; Zé isn't a member and this role only takes members.
+        expect(sugestoesPara(tribuna, [c], todas)).toEqual([{ chave: 'm:7', pessoa: { id: 7 }, nome: 'Ana Exemplo', funcoes: ['Entrada'] }]);
+        const marcada = { ...c, cargos: [...c.cargos, marca(6, ana)] };
+        expect(sugestoesPara(tribuna, [marcada], todas)).toEqual([]);
+        expect(pessoasRepetidas([marcada], todas).map(p => p.nome)).toEqual(['Rui Exemplo']);
+        // It counts in both directions, and without saying so there is a warning.
+        expect(sugestoesPara(porta, [culto(1, '2027-01-02', [marca(6, ana)])], todas)).toHaveLength(1);
+        expect(pessoasRepetidas([marcada], [funcao(5, 'Entrada'), tribuna, louvor])).toHaveLength(2);
     });
 });

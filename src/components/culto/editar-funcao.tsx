@@ -9,7 +9,7 @@ import { avisoErro } from '@/components/escala/estilo';
 import { Falta, PAGINA, SO_TEXTO, Voltar } from '@/components/simples/pecas';
 import { formatarDataEvento } from '@/lib/datas';
 import { cargoPreenchido, nomeResponsavel } from '@/lib/escala';
-import { chavePessoa } from '@/lib/escala-geral';
+import { chavePessoa, sugestoesPara } from '@/lib/escala-geral';
 import { chaveDe, mudarEquipa, Pessoa } from '@/lib/marcar';
 import { Funcao } from '@/types/database';
 
@@ -21,7 +21,7 @@ interface Escolhida {
 
 /** Who does a role of the team: one person, or several when the role needs more. */
 export function EditarFuncao({ funcao }: { funcao: Funcao }) {
-  const { evento, cargos, membros } = useCulto();
+  const { evento, cargos, membros, funcoes } = useCulto();
   const [antes] = useState<Escolhida[]>(() => cargos
     .filter(c => c.funcao_id === funcao.id && cargoPreenchido(c))
     .map(c => {
@@ -85,7 +85,8 @@ export function EditarFuncao({ funcao }: { funcao: Funcao }) {
           {faltam > 0 && <Falta>{faltam === 1 ? (escolhidas.length ? 'Falta mais 1 pessoa' : 'Falta escolher') : `Faltam ${faltam} pessoas`}</Falta>}
         </div>
         {!varias && escolhidas.length > 0 && <button type="button" className={`${SO_TEXTO} -ml-2`} onClick={() => setVarias(true)}>Juntar outra pessoa</button>}
-        <ListaPessoas membros={membros} escolhidas={escolhidas.map(e => e.chave)} ocupados={ocupacoes(cargos, funcao.id)} permiteExterno={funcao.permite_externo}
+        <ListaPessoas membros={membros} escolhidas={escolhidas.map(e => e.chave)} ocupados={ocupacoes(cargos, funcao.id)}
+          sugeridos={sugestoesPara(funcao, [{ evento, cargos }], funcoes).map(s => s.chave)} permiteExterno={funcao.permite_externo}
           pesquisa={pesquisa} onPesquisa={setPesquisa} onEscolher={escolher} />
       </div>
 

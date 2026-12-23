@@ -26,6 +26,8 @@ interface Props {
   escolhidas: string[];
   /** What each member already does in this service, e.g. "Louvor". */
   ocupados: Map<number, string[]>;
+  /** Keys of who can do this too: they come first. */
+  sugeridos?: string[];
   permiteExterno: boolean;
   pesquisa: string;
   onPesquisa: (texto: string) => void;
@@ -33,12 +35,13 @@ interface Props {
 }
 
 /** Search field with the names under it. */
-export function ListaPessoas({ membros, escolhidas, ocupados, permiteExterno, pesquisa, onPesquisa, onEscolher }: Props) {
+export function ListaPessoas({ membros, escolhidas, ocupados, sugeridos = [], permiteExterno, pesquisa, onPesquisa, onEscolher }: Props) {
   const [todos, setTodos] = useState(false);
   const palavras = semAcentos(pesquisa).split(/\s+/).filter(Boolean);
+  const peso = (m: MembroResumo) => (escolhidas.includes(`m:${m.id}`) ? 2 : sugeridos.includes(`m:${m.id}`) ? 1 : 0);
   const encontrados = membros
     .filter(m => palavras.every(p => semAcentos(m.nome).includes(p)))
-    .sort((a, b) => Number(escolhidas.includes(`m:${b.id}`)) - Number(escolhidas.includes(`m:${a.id}`)));
+    .sort((a, b) => peso(b) - peso(a));
   const visiveis = todos ? encontrados : encontrados.slice(0, POUCOS);
   const externo = pesquisa.trim();
 
@@ -56,7 +59,7 @@ export function ListaPessoas({ membros, escolhidas, ocupados, permiteExterno, pe
               <button type="button" aria-pressed={ligada} onClick={() => onEscolher(pessoa, m.nome)} className={cn(OPCAO, ligada && OPCAO_LIGADA)}>
                 <span className="min-w-0 flex-1 basis-40">
                   {m.nome}
-                  {ocupados.has(m.id) && <span className="block text-base text-muted-foreground">Neste culto também está em: {ocupados.get(m.id)!.join(', ')}</span>}
+                  {ocupados.has(m.id) && <span className="block text-base text-muted-foreground">{peso(m) === 1 ? 'Sugestão: já está em' : 'Neste culto também está em:'} {ocupados.get(m.id)!.join(', ')}</span>}
                 </span>
                 {ligada && <b className="text-lg text-primary">Escolhido</b>}
               </button>
